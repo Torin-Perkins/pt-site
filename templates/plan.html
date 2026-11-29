@@ -35,7 +35,12 @@
 
         <div class="inquiry-form-container" data-reveal="right">
             <h2>Get started</h2>
-            <p>Tell me a little about yourself and your goal. I'll get back to you within 24 hours.</p>
+            <p>The best first step is a consultation. Pick how you'd like to meet and book a time on my calendar.</p>
+            <div class="consult-mini">
+                <a href="{{ url_for('consultation', type='meet') }}#book" class="btn btn-primary btn-shine">💻 Google Meet</a>
+                <a href="{{ url_for('consultation', type='in-person') }}#book" class="btn btn-secondary">🤝 In person</a>
+            </div>
+            <p class="form-divider">or send me a message</p>
 
             <form action="{{ url_for('submit_inquiry') }}" method="POST" class="inquiry-form">
                 <input type="hidden" name="plan_title" value="{{ plan.title }}">

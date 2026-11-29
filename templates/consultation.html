@@ -1,0 +1,114 @@
+{% extends "base.html" %}
+
+{% block title %}Book a Consultation: Google Meet or In Person | Toro Fitness{% endblock %}
+{% block description %}Book a consultation with Toro Fitness coach Torin Perkins, by Google Meet video call or in person. Talk through your wedding prep, weight loss or bodybuilding goals.{% endblock %}
+
+{% block content %}
+<section class="page-hero">
+    <div class="hero-glow hero-glow-1" aria-hidden="true"></div>
+    <div class="container">
+        <p class="eyebrow anim-in" style="--d:0">Consultation</p>
+        <h1 class="anim-up" style="--d:1">Let's talk about your goals</h1>
+        <p class="page-hero-subtitle anim-in" style="--d:2">Pick how you'd like to meet, then choose a time that works for you. We'll talk through your goal, your history and your schedule, and figure out the right plan.</p>
+    </div>
+</section>
+
+<section class="consult-section">
+    <div class="container">
+        <h2 class="section-title" data-reveal>How would you like to meet?</h2>
+        <div class="consult-options" role="list">
+            {% for o in options %}
+            <a role="listitem" href="{{ url_for('consultation', type=o.slug) }}#book"
+               class="consult-option spotlight{% if selected == o.slug %} is-selected{% endif %}"
+               {% if selected == o.slug %}aria-current="true"{% endif %} data-reveal style="--d:{{ loop.index0 }}">
+                <span class="consult-check" aria-hidden="true"></span>
+                <div class="goal-icon" aria-hidden="true">{{ o.icon }}</div>
+                <h3>{{ o.title }}</h3>
+                <p>{{ o.blurb }}{% if o.slug == 'in-person' and inperson_area %} Consultations are held in {{ inperson_area }}.{% endif %}</p>
+                <ul class="consult-points">
+                    {% for pt in o.points %}<li>{{ pt }}</li>{% endfor %}
+                </ul>
+                <span class="btn {% if selected == o.slug %}btn-primary{% else %}btn-secondary{% endif %} btn-full-width">
+                    {% if selected == o.slug %}Selected{% else %}Choose {{ o.short }}{% endif %}
+                </span>
+            </a>
+            {% endfor %}
+        </div>
+
+        {% for o in options if o.slug == selected %}
+        <div id="book" class="booking-panel" data-reveal>
+            <div class="booking-head">
+                <p class="eyebrow">Step 2</p>
+                <h2>Pick a time for your {{ 'in-person' if o.slug == 'in-person' else 'Google Meet' }} consultation</h2>
+                <a href="{{ url_for('consultation') }}#book" class="booking-switch">Change type</a>
+            </div>
+
+            {% if o.embed %}
+            <div class="booking-frame">
+                <iframe src="{{ o.embed }}" title="Book a {{ o.short }} consultation with Toro Fitness" loading="lazy"></iframe>
+            </div>
+            <p class="booking-note">Booking opens Google Calendar's scheduler. You'll get a confirmation email and calendar invite{% if o.slug == 'meet' %} with the Google Meet link{% else %} with the location{% endif %}. Trouble seeing it? <a href="{{ o.url }}" target="_blank" rel="noopener">Open the booking page in a new tab</a>.</p>
+
+            {% elif o.url %}
+            <div class="booking-link">
+                <p>Choose a time on my Google Calendar booking page. You'll get a confirmation email and calendar invite{% if o.slug == 'meet' %} with the Google Meet link{% else %} with the location{% endif %}.</p>
+                <a href="{{ o.url }}" target="_blank" rel="noopener" class="btn btn-accent btn-lg btn-shine">Open booking calendar</a>
+            </div>
+
+            {% else %}
+            {# No booking link configured yet: collect a request by email instead #}
+            <div class="inquiry-form-container booking-request">
+                <p>Tell me a few times that work for you and I'll confirm within 24 hours{% if o.slug == 'meet' %} with a Google Meet invite{% endif %}.</p>
+                <form action="{{ url_for('submit_inquiry') }}" method="POST" class="inquiry-form">
+                    <input type="hidden" name="plan_title" value="Consultation request ({{ o.short }})">
+                    <input type="hidden" name="consult_type" value="{{ o.title }}">
+                    <div class="form-group">
+                        <label for="name">Full name *</label>
+                        <input type="text" id="name" name="name" autocomplete="name" required>
+                    </div>
+                    <div class="form-row">
+                        <div class="form-group">
+                            <label for="email">Email *</label>
+                            <input type="email" id="email" name="email" autocomplete="email" required>
+                        </div>
+                        <div class="form-group">
+                            <label for="phone">Phone *</label>
+                            <input type="tel" id="phone" name="phone" autocomplete="tel" required>
+                        </div>
+                    </div>
+                    <div class="form-group">
+                        <label for="goal">Primary goal *</label>
+                        <select id="goal" name="goal" required>
+                            <option value="" disabled selected>Choose one</option>
+                            {% for g in goal_choices %}<option value="{{ g }}">{{ g }}</option>{% endfor %}
+                        </select>
+                    </div>
+                    <div class="form-group">
+                        <label for="preferred_times">Days and times that work for you *</label>
+                        <input type="text" id="preferred_times" name="preferred_times" required placeholder="e.g. Weekday evenings after 6, Saturday mornings">
+                    </div>
+                    <div class="form-group">
+                        <label for="message">Anything else I should know? (optional)</label>
+                        <textarea id="message" name="message" rows="3"></textarea>
+                    </div>
+                    <button type="submit" class="btn btn-primary btn-full-width btn-lg">Request My Consultation</button>
+                </form>
+            </div>
+            {% endif %}
+        </div>
+        {% endfor %}
+    </div>
+</section>
+
+<section class="how-section">
+    <div class="container">
+        <p class="eyebrow center" data-reveal>What to expect</p>
+        <h2 class="section-title" data-reveal>What we'll cover</h2>
+        <ol class="steps">
+            <li data-reveal style="--d:0"><span class="step-num">1</span><h3>Your goal</h3><p>Wedding date, weight-loss target, a show, or just feeling stronger. We'll get specific about what success looks like.</p></li>
+            <li data-reveal style="--d:1"><span class="step-num">2</span><h3>Your starting point</h3><p>Training history, injuries, schedule, equipment and what's worked or not worked before.</p></li>
+            <li data-reveal style="--d:2"><span class="step-num">3</span><h3>Your plan</h3><p>Which coaching option fits, what the first weeks look like, and any questions you have. No pressure to sign up.</p></li>
+        </ol>
+    </div>
+</section>
+{% endblock %}

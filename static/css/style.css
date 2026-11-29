@@ -1108,3 +1108,96 @@ a.goal-card p:not(.goal-tagline) { color: var(--text-muted); }
     .js [data-reveal] { opacity: 1; transform: none; }
     .marquee-track { animation: none; }
 }
+
+/* ---------- Consultation booking ---------- */
+.consult-section { padding: 5rem 0 4rem; }
+.consult-options {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 1.5rem;
+    max-width: 920px;
+    margin: 2.5rem auto 0;
+}
+.consult-option {
+    display: flex;
+    flex-direction: column;
+    text-decoration: none;
+    color: inherit;
+    background: var(--bg);
+    border: 2px solid var(--border);
+    border-radius: var(--radius);
+    padding: 2rem;
+    box-shadow: var(--shadow);
+    transition: transform 0.25s ease, box-shadow 0.25s ease, border-color 0.25s ease;
+}
+.consult-option:hover { transform: translateY(-4px); box-shadow: var(--shadow-lg); border-color: var(--steel-300); }
+.consult-option.is-selected { border-color: var(--accent); box-shadow: 0 0 0 4px rgba(211, 139, 60, 0.18), var(--shadow-lg); }
+.consult-option h3 { margin-bottom: 0.5rem; }
+.consult-option > p { color: var(--text-muted); margin-bottom: 1rem; }
+.consult-option .btn { margin-top: auto; }
+.consult-option:hover .goal-icon { transform: scale(1.15) rotate(-8deg); }
+.consult-option .goal-icon { transition: transform 0.4s cubic-bezier(0.3, 1.6, 0.5, 1); }
+.consult-points { list-style: none; margin-bottom: 1.5rem; }
+.consult-points li { position: relative; padding: 0.3rem 0 0.3rem 1.5rem; color: var(--text-muted); font-size: 0.95rem; }
+.consult-points li::before { content: "✓"; position: absolute; left: 0; color: var(--accent); font-weight: 700; }
+.consult-check {
+    position: absolute;
+    top: 1.25rem;
+    right: 1.25rem;
+    width: 26px;
+    height: 26px;
+    border-radius: 50%;
+    border: 2px solid var(--border);
+    transition: background 0.2s ease, border-color 0.2s ease;
+}
+.consult-option.is-selected .consult-check {
+    border-color: var(--accent);
+    background: var(--accent) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='4'%3E%3Cpolyline points='20 6 9 17 4 12'/%3E%3C/svg%3E") center / 60% no-repeat;
+}
+
+.booking-panel { max-width: 920px; margin: 3rem auto 0; scroll-margin-top: 90px; }
+.booking-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.5rem 1.5rem; margin-bottom: 1.25rem; }
+.booking-head .eyebrow { flex-basis: 100%; margin-bottom: 0; }
+.booking-head h2 { font-size: clamp(1.4rem, 2.6vw, 1.9rem); }
+.booking-switch { color: var(--accent); font-weight: 600; }
+.booking-frame {
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    box-shadow: var(--shadow-lg);
+    overflow: hidden;
+}
+.booking-frame iframe { display: block; width: 100%; height: 720px; border: 0; }
+.booking-note { color: var(--text-muted); font-size: 0.9rem; margin-top: 1rem; }
+.booking-link {
+    background: var(--bg-alt);
+    border-left: 4px solid var(--accent);
+    border-radius: var(--radius);
+    padding: 2rem;
+}
+.booking-link p { color: var(--text-muted); margin-bottom: 1.5rem; font-size: 1.05rem; }
+.booking-request { position: static; }
+
+/* Plan page: consultation choice above the message form */
+.consult-mini { display: grid; grid-template-columns: 1fr 1fr; gap: 0.75rem; margin-bottom: 1.5rem; }
+.consult-mini .btn { padding-left: 1rem; padding-right: 1rem; }
+.form-divider {
+    display: flex;
+    align-items: center;
+    gap: 1rem;
+    color: var(--text-muted);
+    font-size: 0.9rem;
+    margin: 0.5rem 0 1.25rem;
+}
+.form-divider::before, .form-divider::after { content: ""; flex: 1; height: 1px; background: var(--border); }
+
+@media (max-width: 760px) {
+    .consult-options { grid-template-columns: 1fr; }
+    .booking-frame iframe { height: 820px; }
+}
+@media (max-width: 420px) {
+    .consult-mini { grid-template-columns: 1fr; }
+}
+
+/* Contain decorative glows in inner-page headers */
+.page-hero { position: relative; overflow: hidden; isolation: isolate; }

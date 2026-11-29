@@ -16,6 +16,14 @@ app.config['SEND_FILE_MAX_AGE_DEFAULT'] = 60 * 60 * 24 * 7
 # Set SITE_URL on your host (e.g. https://www.yourdomain.com). Falls back to the request host.
 SITE_URL = os.getenv('SITE_URL', '').rstrip('/')
 
+# Consultation booking: links to Google Calendar appointment schedules
+# (Google Calendar -> Create -> Appointment schedule -> Share/Open booking page).
+# Leave one blank and that option shows a request form instead.
+CONSULT_MEET_URL = os.getenv('CONSULT_MEET_URL', '').strip()
+CONSULT_INPERSON_URL = os.getenv('CONSULT_INPERSON_URL', '').strip()
+# Optional: general area for in-person consultations, e.g. "Downtown Portland". Keep the exact address in Google Calendar.
+CONSULT_INPERSON_AREA = os.getenv('CONSULT_INPERSON_AREA', '').strip()
+
 # Email configuration
 app.config['MAIL_SERVER'] = os.getenv('MAIL_SERVER', 'smtp.gmail.com')
 app.config['MAIL_PORT'] = int(os.getenv('MAIL_PORT', 587))
@@ -111,7 +119,7 @@ FAQS = [
     ('Is coaching online or in person?', 'Coaching is online, so you can train at your own gym or at home on your own schedule. You receive your program and nutrition plan digitally and check in with me regularly.'),
     ('I have never lifted weights. Is that a problem?', 'Not at all. Your program starts at your level, and the exercise library has demo videos for the movements you will be doing. We build skill and confidence first.'),
     ('Do I need to follow a strict diet?', 'No. You will get calorie and protein targets, meal ideas and flexible guidelines built around foods you enjoy. Sustainable nutrition beats strict dieting every time.'),
-    ('How do I get started?', 'Choose a plan, fill out the short inquiry form with your goal, and I will get back to you within 24 hours to talk about next steps.'),
+    ('How do I get started?', 'Book a consultation by Google Meet or in person on the consultation page. We will talk through your goal and find the right plan for you.'),
 ]
 
 GOAL_CHOICES = [g['title'] for g in GOALS] + ['General health & strength', 'Not sure yet']
@@ -201,6 +209,8 @@ def submit_inquiry():
         phone = request.form.get('phone')
         plan_title = request.form.get('plan_title')
         goal = request.form.get('goal', '')
+        consult_type = request.form.get('consult_type', '')
+        preferred_times = request.form.get('preferred_times', '')
         age_range = request.form.get('age_range', '')
         event_date = request.form.get('event_date', '')
         message = request.form.get('message', '')
@@ -216,6 +226,8 @@ Plan: {plan_title}
 Primary goal: {goal}
 Age range: {age_range}
 Event / wedding date: {event_date or 'n/a'}
+Consultation type: {consult_type or 'n/a'}
+Preferred times: {preferred_times or 'n/a'}
 
 Message:
 {message}
@@ -293,7 +305,7 @@ def robots():
 
 @app.route('/sitemap.xml')
 def sitemap():
-    pages = [url_for('home'), url_for('about'), url_for('cheat_sheet')]
+    pages = [url_for('home'), url_for('consultation'), url_for('about'), url_for('cheat_sheet')]
     pages += [url_for('goal_page', goal_slug=g['slug']) for g in GOALS]
     pages += [url_for('plan', plan_slug=slug) for slug in PLANS]
     today = date.today().isoformat()
@@ -306,6 +318,46 @@ def sitemap():
 @app.errorhandler(404)
 def not_found(e):
     return render_template('404.html'), 404
+
+
+def booking_embed_url(url):
+    """Google appointment-schedule pages can be embedded inline; short links can only be opened."""
+    if '/calendar/appointments/schedules/' in url:
+        return url if 'gv=true' in url else url + ('&' if '?' in url else '?') + 'gv=true'
+    return ''
+
+
+CONSULT_TYPES = {
+    'meet': {
+        'slug': 'meet',
+        'icon': '💻',
+        'title': 'Video call on Google Meet',
+        'short': 'Google Meet',
+        'blurb': 'Talk from anywhere. Pick a time and you get a calendar invite with the Google Meet link.',
+        'points': ['Works from your phone or computer', 'Meet link sent automatically', 'Best if you live outside the area'],
+    },
+    'in-person': {
+        'slug': 'in-person',
+        'icon': '🤝',
+        'title': 'In-person consultation',
+        'short': 'In person',
+        'blurb': 'Meet face to face, talk through your goals and history, and get a feel for training together.',
+        'points': ['Talk through goals, history and injuries', 'Movement check if you want one', 'Location confirmed in your calendar invite'],
+    },
+}
+
+
+@app.route('/consultation')
+def consultation():
+    selected = request.args.get('type', '')
+    if selected not in CONSULT_TYPES:
+        selected = ''
+    urls = {'meet': CONSULT_MEET_URL, 'in-person': CONSULT_INPERSON_URL}
+    options = []
+    for slug, t in CONSULT_TYPES.items():
+        options.append(dict(t, url=urls[slug], embed=booking_embed_url(urls[slug])))
+    return render_template('consultation.html', options=options, selected=selected,
+                           inperson_area=CONSULT_INPERSON_AREA, goal_choices=GOAL_CHOICES)
 
 
 @app.route('/thank-you')
