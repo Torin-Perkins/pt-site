@@ -1,4 +1,6 @@
 {% extends "base.html" %}
+{% set page_name = goal.page_name or (goal.title ~ ' Coaching') %}
+{% set cta_url = url_for('consultation', type=goal.cta_url_type) ~ '#book' if goal.cta_url_type else url_for('plan', plan_slug=goal.plan) %}
 
 {% block title %}{{ goal.seo_title }} | Toro Fitness{% endblock %}
 {% block description %}{{ goal.meta_description }}{% endblock %}
@@ -10,11 +12,11 @@
   "@graph": [
     {
       "@type": "Service",
-      "name": {{ (goal.title ~ ' Coaching')|tojson }},
-      "serviceType": {{ (goal.title ~ ' personal training and nutrition coaching')|tojson }},
+      "name": {{ page_name|tojson }},
+      "serviceType": {{ (goal.service_type or (goal.title ~ ' personal training and nutrition coaching'))|tojson }},
       "description": {{ goal.meta_description|tojson }},
       "provider": {"@id": "{{ site_root }}/#business"},
-      "areaServed": "Online",
+      {% if goal.area_served %}"areaServed": {"@type": "City", "name": "Vancouver", "containedInPlace": {"@type": "State", "name": "Washington"}},{% else %}"areaServed": "Online",{% endif %}
       "audience": {"@type": "PeopleAudience", "suggestedMinAge": 30, "suggestedMaxAge": 65},
       "url": "{{ canonical_url }}"
     },
@@ -30,7 +32,7 @@
       "@type": "BreadcrumbList",
       "itemListElement": [
         {"@type": "ListItem", "position": 1, "name": "Home", "item": "{{ site_root }}/"},
-        {"@type": "ListItem", "position": 2, "name": {{ (goal.title ~ ' Coaching')|tojson }}, "item": "{{ canonical_url }}"}
+        {"@type": "ListItem", "position": 2, "name": {{ page_name|tojson }}, "item": "{{ canonical_url }}"}
       ]
     }
   ]
@@ -42,11 +44,11 @@
 <section class="page-hero goal-hero">
     <div class="hero-glow hero-glow-1" aria-hidden="true"></div>
     <div class="container">
-        <nav class="breadcrumbs anim-in" style="--d:0" aria-label="Breadcrumb"><a href="{{ url_for('home') }}">Home</a> <span aria-hidden="true">/</span> <span>{{ goal.title }} Coaching</span></nav>
+        <nav class="breadcrumbs anim-in" style="--d:0" aria-label="Breadcrumb"><a href="{{ url_for('home') }}">Home</a> <span aria-hidden="true">/</span> <span>{{ page_name }}</span></nav>
         <div class="goal-hero-icon anim-zoom" style="--d:1" aria-hidden="true">{{ goal.icon }}</div>
         <h1 class="anim-up" style="--d:2">{{ goal.h1 }}</h1>
         <p class="page-hero-subtitle anim-in" style="--d:3">{{ goal.tagline }}</p>
-        <div class="anim-in" style="--d:4"><a href="{{ url_for('plan', plan_slug=goal.plan) }}" class="btn btn-accent btn-lg btn-shine">Start {{ goal.title }} Coaching</a></div>
+        <div class="anim-in" style="--d:4"><a href="{{ cta_url }}" class="btn btn-accent btn-lg btn-shine">{{ goal.cta or ('Start ' ~ goal.title ~ ' Coaching') }}</a></div>
     </div>
 </section>
 
@@ -62,7 +64,7 @@
             {% endfor %}
 
             <section class="goal-block" data-reveal>
-                <h2>{{ goal.title }} coaching FAQ</h2>
+                <h2>{{ page_name }} FAQ</h2>
                 <div class="faq-list">
                     {% for q, a in goal.faqs %}
                     <details class="faq-item">
@@ -94,12 +96,12 @@
 
 <section class="related-section">
     <div class="container">
-        <h2 class="section-title" data-reveal>Other ways I can help</h2>
+        <h2 class="section-title" data-reveal>{% if goal.area_served %}What we can work on together{% else %}Other ways I can help{% endif %}</h2>
         <div class="related-grid">
             {% for g in others %}
             <a class="goal-card spotlight" href="{{ url_for('goal_page', goal_slug=g.slug) }}" data-reveal style="--d:{{ loop.index0 }}">
                 <div class="goal-icon" aria-hidden="true">{{ g.icon }}</div>
-                <h3>{{ g.title }} Coaching</h3>
+                <h3>{{ g.page_name or (g.title ~ ' Coaching') }}</h3>
                 <p>{{ g.tagline }}</p>
                 <span class="card-link">Learn more <span aria-hidden="true">→</span></span>
             </a>

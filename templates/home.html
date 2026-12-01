@@ -21,12 +21,12 @@
     <div class="hero-glow hero-glow-2" aria-hidden="true"></div>
     <div class="container hero-grid">
         <div class="hero-content">
-            <p class="eyebrow anim-in" style="--d:0">Online personal training for adults 30–60</p>
+            <p class="eyebrow anim-in" style="--d:0">Online &amp; in-person training for adults 30–60</p>
             <h1 class="hero-title">
                 <span class="line"><span class="anim-up" style="--d:1">Your strongest years</span></span>
                 <span class="line"><span class="anim-up highlight" style="--d:2">aren't behind you.</span></span>
             </h1>
-            <p class="hero-subtitle anim-in" style="--d:3">Online personal training and nutrition coaching for busy adults in their 30s, 40s, 50s and 60s. Whether you're getting in shape for your wedding, ready to lose weight for good, or chasing a bodybuilding physique, you get a plan built around your life, your joints and your schedule.</p>
+            <p class="hero-subtitle anim-in" style="--d:3">Personal training and nutrition coaching for busy adults in their 30s, 40s, 50s and 60s, online from anywhere or in person in Vancouver, WA. Whether you're getting in shape for your wedding, ready to lose weight for good, or chasing a bodybuilding physique, you get a plan built around your life, your joints and your schedule.</p>
             <div class="hero-actions anim-in" style="--d:4">
                 <a href="#plans" class="btn btn-accent btn-lg btn-shine">See Coaching Plans</a>
                 <a href="#goals" class="btn btn-ghost btn-lg">What's your goal?</a>
@@ -47,7 +47,7 @@
 <div class="marquee" aria-hidden="true">
     <div class="marquee-track">
         {% for _ in range(2) %}
-        <span>Wedding Prep</span><span>Weight Loss</span><span>Bodybuilding</span><span>Strength Training</span><span>Nutrition Coaching</span><span>Contest Prep</span><span>Fitness Over 40</span>
+        <span>Wedding Prep</span><span>Weight Loss</span><span>Bodybuilding</span><span>Strength Training</span><span>Nutrition Coaching</span><span>Contest Prep</span><span>In-Person in Vancouver, WA</span><span>Fitness Over 40</span>
         {% endfor %}
     </div>
 </div>
@@ -68,6 +68,14 @@
             </a>
             {% endfor %}
         </div>
+        <a class="local-banner spotlight" href="{{ url_for('goal_page', goal_slug=in_person.slug) }}" data-reveal style="text-decoration:none">
+            <div class="goal-icon" aria-hidden="true">📍</div>
+            <div>
+                <h3>Local to Vancouver, WA? Train in person.</h3>
+                <p>One-on-one sessions with hands-on coaching, for any of the goals above.</p>
+            </div>
+            <span class="btn btn-accent btn-shine">In-person training</span>
+        </a>
     </div>
 </section>
 
@@ -149,7 +157,7 @@
 <section id="faq" class="faq-section">
     <div class="container faq-container">
         <p class="eyebrow center" data-reveal>FAQ</p>
-        <h2 class="section-title" data-reveal>Questions about online coaching</h2>
+        <h2 class="section-title" data-reveal>Questions about coaching</h2>
         <div class="faq-list">
             {% for q, a in faqs %}
             <details class="faq-item" data-reveal style="--d:{{ loop.index0 }}">

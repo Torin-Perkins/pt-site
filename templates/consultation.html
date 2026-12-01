@@ -83,6 +83,15 @@
                             {% for g in goal_choices %}<option value="{{ g }}">{{ g }}</option>{% endfor %}
                         </select>
                     </div>
+{% set preset_format = '' %}
+                    <div class="form-group">
+                        <label for="training_format">How would you like to train? *</label>
+                        <select id="training_format" name="training_format" required>
+                            <option value="" disabled{% if not preset_format %} selected{% endif %}>Choose one</option>
+                            {% for f in training_formats %}<option value="{{ f }}"{% if f == preset_format %} selected{% endif %}>{{ f }}</option>{% endfor %}
+                        </select>
+                    </div>
+
                     <div class="form-group">
                         <label for="preferred_times">Days and times that work for you *</label>
                         <input type="text" id="preferred_times" name="preferred_times" required placeholder="e.g. Weekday evenings after 6, Saturday mornings">

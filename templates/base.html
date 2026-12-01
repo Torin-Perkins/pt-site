@@ -3,8 +3,8 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    {%- set page_title %}{% block title %}Toro Fitness | Online Personal Training for Adults 30–60{% endblock %}{% endset %}
-    {%- set page_description %}{% block description %}Online personal training and nutrition coaching for adults 30–60: wedding prep, weight loss and bodybuilding from an ISSA-certified trainer.{% endblock %}{% endset %}
+    {%- set page_title %}{% block title %}Toro Fitness | Online &amp; Vancouver, WA Personal Training{% endblock %}{% endset %}
+    {%- set page_description %}{% block description %}Online coaching and in-person personal training in Vancouver, WA for adults 30–60: wedding prep, weight loss and bodybuilding from an ISSA-certified trainer.{% endblock %}{% endset %}
     <title>{{ page_title }}</title>
     <meta name="description" content="{{ page_description }}">
     <link rel="canonical" href="{{ canonical_url }}">
@@ -43,10 +43,10 @@
           "name": "Toro Fitness",
           "url": "{{ site_root }}/",
           "image": "{{ site_root }}{{ url_for('static', filename='images/og-image.jpg') }}",
-          "description": "Online personal training and nutrition coaching for adults 30 to 60: wedding prep, weight loss and bodybuilding.",
-          "areaServed": "Online",
+          "description": "Online coaching and in-person personal training in Vancouver, WA for adults 30 to 60: wedding prep, weight loss and bodybuilding.",
+          "areaServed": ["Online", {"@type": "City", "name": "Vancouver", "containedInPlace": {"@type": "State", "name": "Washington"}}],
           "founder": {"@id": "{{ site_root }}/#coach"},
-          "knowsAbout": ["Personal training", "Weight loss", "Wedding fitness", "Bodybuilding", "Nutrition coaching", "Strength training for adults over 40"]
+          "knowsAbout": ["Personal training", "In-person personal training in Vancouver, WA", "Weight loss", "Wedding fitness", "Bodybuilding", "Nutrition coaching", "Strength training for adults over 40"]
         },
         {
           "@type": "Person",
@@ -81,6 +81,7 @@
                 {% for g in nav_goals %}
                 <li><a href="{{ url_for('goal_page', goal_slug=g.slug) }}"{% if request.path == url_for('goal_page', goal_slug=g.slug) %} aria-current="page"{% endif %}>{{ g.title }}</a></li>
                 {% endfor %}
+                <li><a href="{{ url_for('goal_page', goal_slug=in_person.slug) }}"{% if request.path == url_for('goal_page', goal_slug=in_person.slug) %} aria-current="page"{% endif %}>In-Person</a></li>
                 <li><a href="{{ url_for('about') }}"{% if request.endpoint == 'about' %} aria-current="page"{% endif %}>About</a></li>
                 <li><a href="{{ url_for('cheat_sheet') }}"{% if request.endpoint == 'cheat_sheet' %} aria-current="page"{% endif %}>Exercises</a></li>
                 <li><a href="/portal/" class="nav-login">Client Login</a></li>
@@ -107,7 +108,7 @@
         <div class="container footer-inner">
             <div class="footer-brand">
                 <a href="{{ url_for('home') }}" class="logo logo-light">TORO<span>FITNESS</span></a>
-                <p class="footer-tag">Online strength, fat loss and physique coaching for adults 30–60.</p>
+                <p class="footer-tag">Online coaching for adults 30–60, plus in-person personal training in Vancouver, WA.</p>
             </div>
             <div>
                 <p class="footer-heading">Coaching</p>
@@ -115,6 +116,7 @@
                     {% for g in nav_goals %}
                     <li><a href="{{ url_for('goal_page', goal_slug=g.slug) }}">{{ g.title }} Coaching</a></li>
                     {% endfor %}
+                    <li><a href="{{ url_for('goal_page', goal_slug=in_person.slug) }}">In-Person Training, Vancouver WA</a></li>
                 </ul>
             </div>
             <div>

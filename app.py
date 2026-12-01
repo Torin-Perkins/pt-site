@@ -22,7 +22,10 @@ SITE_URL = os.getenv('SITE_URL', '').rstrip('/')
 CONSULT_MEET_URL = os.getenv('CONSULT_MEET_URL', '').strip()
 CONSULT_INPERSON_URL = os.getenv('CONSULT_INPERSON_URL', '').strip()
 # Optional: general area for in-person consultations, e.g. "Downtown Portland". Keep the exact address in Google Calendar.
-CONSULT_INPERSON_AREA = os.getenv('CONSULT_INPERSON_AREA', '').strip()
+CONSULT_INPERSON_AREA = os.getenv('CONSULT_INPERSON_AREA', 'Vancouver, WA').strip()
+
+# Where in-person training happens (shown on the site and in search data)
+IN_PERSON_CITY = 'Vancouver, WA'
 
 # Email configuration
 app.config['MAIL_SERVER'] = os.getenv('MAIL_SERVER', 'smtp.gmail.com')
@@ -111,12 +114,45 @@ GOALS = [
     },
 ]
 
+# Local landing page for in-person training. Uses the same template as the goal
+# pages but isn't one of the three goals in the menu cards.
+IN_PERSON = {
+    'slug': 'vancouver-wa-personal-trainer',
+    'icon': '📍',
+    'title': 'In-Person Training',
+    'page_name': 'In-Person Training in Vancouver, WA',
+    'cta': 'Book an In-Person Consultation',
+    'cta_url_type': 'in-person',
+    'service_type': 'In-person personal training',
+    'area_served': 'Vancouver, WA',
+    'tagline': 'One-on-one personal training in Vancouver, WA.',
+    'description': 'Train one-on-one with me in Vancouver, WA, with hands-on coaching, real-time form correction and a plan built around your goal.',
+    'seo_title': 'Personal Trainer in Vancouver, WA | In-Person Training',
+    'meta_description': 'In-person personal training in Vancouver, WA for adults 30 to 60. One-on-one coaching for weight loss, wedding prep and bodybuilding from an ISSA-certified trainer.',
+    'h1': 'In-person personal training in Vancouver, WA',
+    'intro': 'Some people do their best work with a coach right beside them. If you live in or near Vancouver, Washington, you can train with me in person: one-on-one sessions with hands-on coaching, real-time form feedback and a program built around your goal, whether that is losing weight, getting ready for your wedding or building a bodybuilding physique.',
+    'sections': [
+        ('One-on-one coaching, every rep', 'In person, I can see exactly how you move. We fix technique on the spot, choose the right weights and adjust exercises around old injuries or stiff joints, so every session is safe and productive.'),
+        ('A plan for the days between sessions', 'In-person training does not stop when the session ends. You get a program for the days you train on your own plus nutrition guidance, so your progress keeps moving all week.'),
+        ('Built for adults 30 to 60', 'Careers, kids and recovery all change how we should train. Sessions are scheduled around your week, and the program respects your joints, sleep and stress so you can keep training for the long haul.'),
+        ('Serving Vancouver and Clark County', 'In-person sessions are in Vancouver, WA. We will confirm the exact location when you book your consultation. Not local? Online coaching gets you the same plan and accountability from anywhere.'),
+    ],
+    'who_for': ['Vancouver and Clark County locals who want a coach in the room', 'Beginners who want hands-on help learning the lifts', 'Anyone returning to training after an injury or a long break', 'Lifters who want expert eyes on their technique'],
+    'faqs': [
+        ('Where do in-person sessions take place?', 'Sessions are in Vancouver, WA. The exact location is confirmed when you book your consultation.'),
+        ('Can I combine in-person sessions with online coaching?', 'Yes. Many people train in person some weeks and follow their program on their own the rest of the time. We can build a mix that fits your schedule.'),
+        ('I am not in Vancouver. Can I still work with you?', 'Absolutely. Online coaching gives you a custom program, nutrition plan and weekly check-ins wherever you live.'),
+    ],
+    'plan': 'in-person-training',
+}
+
 GOALS_BY_SLUG = {g['slug']: g for g in GOALS}
+GOALS_BY_SLUG[IN_PERSON['slug']] = IN_PERSON
 
 # General FAQs shown on the home page (also emitted as FAQPage structured data)
 FAQS = [
     ('Who is Toro Fitness coaching for?', 'Adults in their 30s to 60s who want to lose weight, prepare for a wedding or other big event, or build muscle and pursue bodybuilding. Beginners and experienced lifters are both welcome.'),
-    ('Is coaching online or in person?', 'Coaching is online, so you can train at your own gym or at home on your own schedule. You receive your program and nutrition plan digitally and check in with me regularly.'),
+    ('Is coaching online or in person?', 'Both. Online coaching works from anywhere: you train at your own gym or at home and check in with me regularly. If you live in or near Vancouver, WA, you can also train with me in person, one-on-one.'),
     ('I have never lifted weights. Is that a problem?', 'Not at all. Your program starts at your level, and the exercise library has demo videos for the movements you will be doing. We build skill and confidence first.'),
     ('Do I need to follow a strict diet?', 'No. You will get calorie and protein targets, meal ideas and flexible guidelines built around foods you enjoy. Sustainable nutrition beats strict dieting every time.'),
     ('How do I get started?', 'Book a consultation by Google Meet or in person on the consultation page. We will talk through your goal and find the right plan for you.'),
@@ -172,7 +208,24 @@ PLANS = {
         ],
         'featured': True,
     },
+    'in-person-training': {
+        'title': 'In-Person Training',
+        'slug': 'in-person-training',
+        'tagline': 'Vancouver, WA',
+        'description': 'One-on-one personal training sessions with me in Vancouver, WA, with hands-on coaching and a plan for the days in between.',
+        'best_for': 'Locals who want a coach in the room, beginners and anyone coming back from an injury.',
+        'features': [
+            'One-on-one sessions in Vancouver, WA',
+            'Hands-on form coaching and real-time adjustments',
+            'Program for the days you train on your own',
+            'Nutrition guidance for your goal',
+            'Progress tracking and regular check-ins',
+        ],
+        'featured': False,
+    },
 }
+
+TRAINING_FORMATS = ['Online coaching', 'In-person training in Vancouver, WA', 'A mix of both', 'Not sure yet']
 
 def load_exercises():
     df = pd.read_csv('exercise_list.csv')
@@ -210,6 +263,7 @@ def submit_inquiry():
         plan_title = request.form.get('plan_title')
         goal = request.form.get('goal', '')
         consult_type = request.form.get('consult_type', '')
+        training_format = request.form.get('training_format', '')
         preferred_times = request.form.get('preferred_times', '')
         age_range = request.form.get('age_range', '')
         event_date = request.form.get('event_date', '')
@@ -226,6 +280,7 @@ Plan: {plan_title}
 Primary goal: {goal}
 Age range: {age_range}
 Event / wedding date: {event_date or 'n/a'}
+Training format: {training_format or 'n/a'}
 Consultation type: {consult_type or 'n/a'}
 Preferred times: {preferred_times or 'n/a'}
 
@@ -262,6 +317,8 @@ def inject_globals():
         'site_root': root,
         'canonical_url': root + request.path,
         'nav_goals': GOALS,
+        'in_person': IN_PERSON,
+        'training_formats': TRAINING_FORMATS,
     }
 
 
@@ -270,8 +327,10 @@ def goal_page(goal_slug):
     goal = GOALS_BY_SLUG.get(goal_slug)
     if not goal:
         abort(404)
-    others = [g for g in GOALS if g['slug'] != goal_slug]
-    return render_template('goal.html', goal=goal, plan=PLANS[goal['plan']], others=others)
+    # Three related cards: the other goals plus the in-person page (or all goals on the in-person page)
+    others = [g for g in GOALS + [IN_PERSON] if g['slug'] != goal_slug]
+    return render_template('goal.html', goal=goal, plan=PLANS[goal['plan']], others=others,
+                           plan_slug=goal['plan'])
 
 
 # ---------------------------------------------------------------------------
@@ -306,7 +365,7 @@ def robots():
 @app.route('/sitemap.xml')
 def sitemap():
     pages = [url_for('home'), url_for('consultation'), url_for('about'), url_for('cheat_sheet')]
-    pages += [url_for('goal_page', goal_slug=g['slug']) for g in GOALS]
+    pages += [url_for('goal_page', goal_slug=g['slug']) for g in GOALS + [IN_PERSON]]
     pages += [url_for('plan', plan_slug=slug) for slug in PLANS]
     today = date.today().isoformat()
     root = site_root()

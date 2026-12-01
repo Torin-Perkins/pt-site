@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 
-{% block title %}{{ plan.title }} | Online Coaching | Toro Fitness{% endblock %}
+{% block title %}{{ plan.title }} | {% if plan.slug == 'in-person-training' %}Vancouver, WA{% else %}Online Coaching{% endif %} | Toro Fitness{% endblock %}
 {% block description %}{{ plan.description }} Best for: {{ plan.best_for }}{% endblock %}
 
 {% block content %}
@@ -82,6 +82,15 @@
                             <option>60+</option>
                         </select>
                     </div>
+                </div>
+
+{% set preset_format = 'In-person training in Vancouver, WA' if plan.slug == 'in-person-training' else '' %}
+                <div class="form-group">
+                    <label for="training_format">How would you like to train? *</label>
+                    <select id="training_format" name="training_format" required>
+                        <option value="" disabled{% if not preset_format %} selected{% endif %}>Choose one</option>
+                        {% for f in training_formats %}<option value="{{ f }}"{% if f == preset_format %} selected{% endif %}>{{ f }}</option>{% endfor %}
+                    </select>
                 </div>
 
                 <div class="form-group">
