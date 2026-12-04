@@ -51,6 +51,7 @@ export const RESEND_API_KEY = defineSecret("RESEND_API_KEY");
 
 /** Sender for session emails. Its domain must be verified in Resend. */
 export const EMAIL_FROM = defineString("EMAIL_FROM", {
+  default: "Toro Fitness <torin@torofitness.fit>",
   description: 'From address for session emails, e.g. "Toro Fitness <coach@yourdomain.com>" (domain verified in Resend)',
 });
 
@@ -58,4 +59,14 @@ export const EMAIL_FROM = defineString("EMAIL_FROM", {
 export const STUDIO_LOCATION = defineString("STUDIO_LOCATION", {
   default: "Online, via video call",
   description: "Where sessions happen, shown on calendar invites (e.g. a video-call note)",
+});
+
+/**
+ * The coach's business inbox. Gets a copy (with calendar invite) of every
+ * coach-facing portal email, and is the reply-to on client emails when a
+ * coach has no email on file.
+ */
+export const COACH_EMAIL = defineString("COACH_EMAIL", {
+  default: "torin@torofitness.fit",
+  description: "Business inbox that receives a copy of every coach-facing portal email",
 });

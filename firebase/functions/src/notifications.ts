@@ -10,7 +10,7 @@ import {
   outlookCalendarLink,
 } from "./lib/calendar.js";
 import { DEFAULT_CANCELLATION_WINDOW_HOURS } from "./lib/schedule.js";
-import { appBaseUrl, EMAIL_FROM, REGION, RESEND_API_KEY, STUDIO_LOCATION } from "./config.js";
+import { appBaseUrl, COACH_EMAIL, EMAIL_FROM, REGION, RESEND_API_KEY, STUDIO_LOCATION } from "./config.js";
 import type { SessionDoc } from "./scheduling.js";
 
 /*
@@ -37,6 +37,8 @@ interface OutgoingEmail {
   html: string;
   text: string;
   replyTo?: string;
+  /** Coach-facing email: also copied to the COACH_EMAIL inbox. */
+  coachCopy?: boolean;
   /** Calendar invite to attach (session emails). */
   ics?: string;
   icsMethod?: "PUBLISH" | "CANCEL";
@@ -50,6 +52,13 @@ export function transport(): "resend" | "log" {
   return !key || key === "disabled" || key === "placeholder" ? "log" : "resend";
 }
 
+/** The business inbox, when this is a coach-facing email not already addressed to it. */
+export function coachBcc(msg: Pick<OutgoingEmail, "to" | "coachCopy">): string | null {
+  const inbox = (COACH_EMAIL.value() ?? "").trim();
+  if (!msg.coachCopy || !inbox || inbox.toLowerCase() === msg.to.trim().toLowerCase()) return null;
+  return inbox;
+}
+
 export async function send(msg: OutgoingEmail): Promise<{ id: string | null }> {
   if (transport() === "log") return { id: null };
   const res = await fetch("https://api.resend.com/emails", {
@@ -58,6 +67,7 @@ export async function send(msg: OutgoingEmail): Promise<{ id: string | null }> {
     body: JSON.stringify({
       from: EMAIL_FROM.value(),
       to: [msg.to],
+      ...(coachBcc(msg) ? { bcc: [coachBcc(msg)] } : {}),
       subject: msg.subject,
       html: msg.html,
       text: msg.text,
@@ -157,7 +167,7 @@ export function confirmedEmails(c: Context): OutgoingEmail[] {
     const hi = firstName(c.client.name);
     out.push({
       to: c.client.email,
-      replyTo: c.trainer.email ?? undefined,
+      replyTo: c.trainer.email ?? (COACH_EMAIL.value() || undefined),
       subject: `Confirmed: training with ${c.trainer.name} — ${when}`,
       icsMethod: "PUBLISH",
       ics: buildIcs(forClient),
@@ -184,10 +194,12 @@ export function confirmedEmails(c: Context): OutgoingEmail[] {
     });
   }
 
-  if (c.trainer.email) {
+  const coachTo = c.trainer.email || COACH_EMAIL.value() || null;
+  if (coachTo) {
     out.push({
-      to: c.trainer.email,
+      to: coachTo,
       replyTo: c.client.email ?? undefined,
+      coachCopy: true,
       subject: `Confirmed: ${c.client.name} — ${when}`,
       icsMethod: "PUBLISH",
       ics: buildIcs(forTrainer),
@@ -226,7 +238,7 @@ export function cancelledEmails(c: Context): OutgoingEmail[] {
     const who = byClient ? "You cancelled" : `${c.trainer.name} cancelled`;
     out.push({
       to: c.client.email,
-      replyTo: c.trainer.email ?? undefined,
+      replyTo: c.trainer.email ?? (COACH_EMAIL.value() || undefined),
       subject: `Cancelled: training with ${c.trainer.name} — ${when}`,
       icsMethod: "CANCEL",
       ics: buildIcs(forClient, { cancel: true }),
@@ -243,12 +255,14 @@ export function cancelledEmails(c: Context): OutgoingEmail[] {
     });
   }
 
-  if (c.trainer.email) {
+  const coachTo = c.trainer.email || COACH_EMAIL.value() || null;
+  if (coachTo) {
     const who = byClient ? `${c.client.name} cancelled` : "Cancelled";
     const late = byClient && c.s.lateCancellation ? " This was a late cancellation — you can invoice it from the client's Billing tab." : "";
     out.push({
-      to: c.trainer.email,
+      to: coachTo,
       replyTo: c.client.email ?? undefined,
+      coachCopy: true,
       subject: `Cancelled: ${c.client.name} — ${when}`,
       icsMethod: "CANCEL",
       ics: buildIcs(forTrainer, { cancel: true }),

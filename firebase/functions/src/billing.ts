@@ -10,7 +10,7 @@ import { cleanupTestData } from "./cleanup.js";
 import { describeProduct, PlanPriceError, resolvePlanPrice } from "./lib/planPrice.js";
 import { assertCheckoutAllowed, assignMembership as assignMembershipCore, markAssignmentActive, setMembershipEnding as setMembershipEndingCore } from "./memberships.js";
 import { button, esc, firstName, layout, para, send, transport } from "./notifications.js";
-import { customerField, stripeMode, appBaseUrl, CURRENCY, REGION, RESEND_API_KEY, STRIPE_SECRET_KEY, STRIPE_WEBHOOK_SECRET } from "./config.js";
+import { customerField, stripeMode, appBaseUrl, COACH_EMAIL, CURRENCY, REGION, RESEND_API_KEY, STRIPE_SECRET_KEY, STRIPE_WEBHOOK_SECRET } from "./config.js";
 
 /*
  * Billing runs on Stripe. Firestore only holds read-only mirrors so the app
@@ -307,7 +307,7 @@ async function emailAssignedMembership(clientId: string, planName: string, coach
   const link = `${appBaseUrl()}/portal/billing`;
   await send({
     to,
-    replyTo: (coach.get("email") as string | undefined) ?? undefined,
+    replyTo: (coach.get("email") as string | undefined) ?? (COACH_EMAIL.value() || undefined),
     subject: `${coachName} set you up with ${planName}`,
     text: `Hi${hi ? ` ${hi}` : ""}, ${coachName} has set you up with the ${planName} membership. Add your card to start: ${link}`,
     html: layout(

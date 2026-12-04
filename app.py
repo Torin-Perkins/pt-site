@@ -34,7 +34,9 @@ app.config['MAIL_USE_TLS'] = True
 app.config['MAIL_USERNAME'] = os.getenv('MAIL_USERNAME')
 app.config['MAIL_PASSWORD'] = os.getenv('MAIL_PASSWORD')
 app.config['MAIL_DEFAULT_SENDER'] = os.getenv('MAIL_USERNAME')
-app.config['RECIPIENT_EMAIL'] = os.getenv('RECIPIENT_EMAIL')
+# Public contact address: shown on the site and where every inquiry is sent.
+CONTACT_EMAIL = os.getenv('CONTACT_EMAIL', 'torin@torofitness.fit').strip()
+app.config['RECIPIENT_EMAIL'] = CONTACT_EMAIL
 
 mail = Mail(app)
 
@@ -294,6 +296,7 @@ Sent from the Toro Fitness website
         msg = Message(
             subject=f'New Inquiry: {plan_title}',
             recipients=[app.config['RECIPIENT_EMAIL']],
+            reply_to=email or None,
             body=email_body
         )
         
@@ -301,7 +304,7 @@ Sent from the Toro Fitness website
         flash('Thank you! Your inquiry has been submitted successfully. I will get back to you soon.', 'success')
     except Exception as e:
         print(f"Error sending email: {e}")
-        flash('There was an error submitting your inquiry. Please email me directly.', 'error')
+        flash(f'There was an error submitting your inquiry. Please email me directly at {CONTACT_EMAIL}.', 'error')
     
     return redirect(request.referrer or url_for('home'))
 
@@ -319,6 +322,7 @@ def inject_globals():
         'nav_goals': GOALS,
         'in_person': IN_PERSON,
         'training_formats': TRAINING_FORMATS,
+        'contact_email': CONTACT_EMAIL,
     }
 
 

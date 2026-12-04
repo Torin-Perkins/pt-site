@@ -11,9 +11,10 @@ process.env.GCLOUD_PROJECT ??= "demo-toro";
 process.env.APP_BASE_URL = "https://www.torofitness.com";
 process.env.EMAIL_FROM = "Toro Fitness <coach@torofitness.com>";
 process.env.STUDIO_LOCATION = "Online, via video call";
+process.env.COACH_EMAIL = "torin@torofitness.fit";
 
 const { db } = await import("../../src/lib/firebase.js");
-const { handleSessionChange } = await import("../../src/notifications.js");
+const { handleSessionChange, coachBcc } = await import("../../src/notifications.js");
 import type { SessionDoc } from "../../src/scheduling.js";
 
 const start = new Date(Date.now() + 3 * 86_400_000);
@@ -107,5 +108,11 @@ describe("session emails", () => {
     const m = (await log("s6_confirmed"))!;
     expect(m.results).toHaveLength(1);
     expect(m.results[0].to).toBe("erica@example.com");
+  });
+
+  it("copies coach-facing emails to the business inbox", () => {
+    expect(coachBcc({ to: "erica@example.com", coachCopy: true })).toBe("torin@torofitness.fit");
+    expect(coachBcc({ to: "Torin@ToroFitness.fit", coachCopy: true })).toBeNull();
+    expect(coachBcc({ to: "client@example.com" })).toBeNull();
   });
 });

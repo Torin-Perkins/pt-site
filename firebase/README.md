@@ -179,14 +179,17 @@ so it goes out once. Declined/withdrawn requests send nothing.
       npx firebase functions:secrets:set RESEND_API_KEY --config ../firebase.json
       ```
       Not ready yet? Enter `disabled` — everything else works and no emails are sent.
-   4. The first deploy asks for your site address and sender (it saves your
+   4. The first deploy asks for your site address (it saves your
       answers in `functions/.env.<project-id>`; you can also create that file first):
       ```
       APP_BASE_URL=https://www.yourdomain.com
-      EMAIL_FROM=Toro Fitness <coach@yourdomain.com>
+      EMAIL_FROM=Toro Fitness <torin@torofitness.fit>
+      COACH_EMAIL=torin@torofitness.fit
       STUDIO_LOCATION=Online, via video call
       ```
-      `EMAIL_FROM` must use the domain verified in Resend. `STUDIO_LOCATION` is
+      `EMAIL_FROM` must use the domain verified in Resend (`torofitness.fit`).
+      `COACH_EMAIL` gets a copy of every coach-facing email, with the calendar
+      invite attached, and is the reply-to address on client emails. `STUDIO_LOCATION` is
       the location on calendar invites — e.g. your video-call link, or a gym
       address for in-person sessions.
 6. **Deploy**:

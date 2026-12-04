@@ -44,6 +44,8 @@
           "url": "{{ site_root }}/",
           "image": "{{ site_root }}{{ url_for('static', filename='images/og-image.jpg') }}",
           "description": "Online coaching and in-person personal training in Vancouver, WA for adults 30 to 60: wedding prep, weight loss and bodybuilding.",
+          "email": "{{ contact_email }}",
+          "contactPoint": {"@type": "ContactPoint", "contactType": "customer service", "email": "{{ contact_email }}", "areaServed": "US", "availableLanguage": "English"},
           "areaServed": ["Online", {"@type": "City", "name": "Vancouver", "containedInPlace": {"@type": "State", "name": "Washington"}}],
           "founder": {"@id": "{{ site_root }}/#coach"},
           "knowsAbout": ["Personal training", "In-person personal training in Vancouver, WA", "Weight loss", "Wedding fitness", "Bodybuilding", "Nutrition coaching", "Strength training for adults over 40"]
@@ -109,6 +111,7 @@
             <div class="footer-brand">
                 <a href="{{ url_for('home') }}" class="logo logo-light">TORO<span>FITNESS</span></a>
                 <p class="footer-tag">Online coaching for adults 30–60, plus in-person personal training in Vancouver, WA.</p>
+                <p class="footer-contact"><a href="mailto:{{ contact_email }}">{{ contact_email }}</a></p>
             </div>
             <div>
                 <p class="footer-heading">Coaching</p>
@@ -128,6 +131,7 @@
                     <li><a href="{{ url_for('cheat_sheet') }}">Exercise Library</a></li>
                     <li><a href="{{ url_for('home') }}#faq">FAQ</a></li>
                     <li><a href="/portal/">Client Login</a></li>
+                    <li><a href="mailto:{{ contact_email }}">Email Torin</a></li>
                 </ul>
             </div>
         </div>
