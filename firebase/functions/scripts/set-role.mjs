@@ -5,7 +5,7 @@
  * (the setUserRole function).
  *
  *   gcloud auth application-default login      # or GOOGLE_APPLICATION_CREDENTIALS=key.json
- *   npm run set-role -- you@example.com admin --project toro-fitness
+ *   npm run set-role -- you@example.com admin --project toro-fitness-f2b82
  *
  * The person must have signed in to the portal at least once, and must sign
  * out and back in (or refresh their token) to pick up the new role.
