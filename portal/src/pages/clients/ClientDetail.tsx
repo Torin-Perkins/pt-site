@@ -1,12 +1,28 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Link, useParams, useSearchParams } from "react-router";
 import { collection, deleteDoc, doc, limit, orderBy, query, serverTimestamp, setDoc, where } from "firebase/firestore";
 import { call, db } from "../../firebase";
 import { useSignedIn } from "../../auth";
 import { useLiveDoc, useLiveQuery } from "../../lib/useFirestore";
-import { displayNameOf, fmtDate } from "../../lib/format";
-import { Avatar, Badge, Button, Card, Empty, ErrorNote, Loading, PageHeader, Select, Tabs, TextArea, TextInput, useAction } from "../../components/ui";
-import { MetricsList, NutritionLogList, WorkoutLogList } from "../../components/Logs";
+import { addDays, displayNameOf, fmtDate, isoDay, num } from "../../lib/format";
+import {
+  WEEKDAY_LABEL,
+  ageFrom,
+  checkinCompliance,
+  checkinSchedule,
+  clientStatus,
+  feetInches,
+  measurement,
+  needsReview,
+  signed,
+  startDateOf,
+  weekNumber,
+} from "../../lib/checkins";
+import { Avatar, Badge, Button, Card, Empty, ErrorNote, Loading, Select, Tabs, TextArea, TextInput, useAction } from "../../components/ui";
+import { NutritionLogList, WorkoutLogList } from "../../components/Logs";
+import { CheckinCard, CheckinList, PhotoCompare } from "../../components/Checkins";
+import { ProgressCharts } from "../../components/Progress";
+import { LineChart } from "../../components/Charts";
 import { SessionList } from "../../components/Sessions";
 import { InvoiceTable } from "../../components/Invoices";
 import InvoiceModal from "../../components/InvoiceModal";
@@ -15,80 +31,304 @@ import AssignWorkoutModal from "../workouts/AssignWorkoutModal";
 import NutritionPlanModal from "./NutritionPlanModal";
 import { BookModal } from "../schedule/TrainerSchedule";
 import { useCredits } from "../../lib/data";
-import { CURRENT_SUB_STATUSES, type MembershipAssignment } from "../../types";
+import { CLIENT_STATUSES, CURRENT_SUB_STATUSES, WEEKDAYS, type ClientMeta, type ClientStatus, type MembershipAssignment, type Weekday } from "../../types";
 import type { Assignment, BillingPlan, CreditEntry, Invoice, Subscription, MetricsLog, NutritionLog, NutritionPlan, Session, UserProfile, WorkoutLog } from "../../types";
 
-type Tab = "overview" | "workouts" | "nutrition" | "checkins" | "sessions" | "billing";
+type Tab = "overview" | "checkins" | "progress" | "workouts" | "nutrition" | "sessions" | "billing" | "profile";
+
+const STATUS_TONE: Record<ClientStatus, string> = { onboarding: "requested", active: "active", paused: "past_due", archived: "canceled" };
 
 export default function ClientDetail() {
   const { id = "" } = useParams();
   const [params, setParams] = useSearchParams();
   const tab = (params.get("tab") as Tab) || "overview";
   const client = useLiveDoc<UserProfile>(`users/${id}`);
+  const meta = useLiveDoc<ClientMeta>(`clientMeta/${id}`);
+  const checkins = useLiveQuery<MetricsLog>(() => query(collection(db, "users", id, "metrics"), orderBy("date", "desc"), limit(200)), [id]);
+  const since = useMemo(() => isoDay(addDays(new Date(), -30)), []);
+  const recentWorkouts = useLiveQuery<WorkoutLog>(() => query(collection(db, "users", id, "workoutLogs"), where("date", ">=", since), orderBy("date", "desc")), [id, since]);
 
   if (client.loading) return <Loading />;
   if (client.error) return <ErrorNote>{client.error}</ErrorNote>;
   if (!client.data) return <Empty>Client not found.</Empty>;
   const c = client.data;
+  const logs = checkins.data;
+  const toReview = logs.filter(needsReview).length;
 
   return (
     <>
       <p className="crumbs"><Link to="/clients">← Clients</Link></p>
-      <div className="client-head">
-        <Avatar name={displayNameOf(c)} />
-        <PageHeader title={displayNameOf(c)} subtitle={[c.email, c.phone].filter(Boolean).join(" · ")} actions={c.role !== "client" && c.role ? <Badge status={c.role}>{c.role}</Badge> : null} />
-      </div>
+      <ClientHeader client={c} meta={meta.data} logs={logs} onOpenProfile={() => setParams({ tab: "profile" })} />
+      <ClientStats client={c} meta={meta.data} logs={logs} workouts30={recentWorkouts.data.filter((w) => w.status !== "in_progress").length} />
       <Tabs
         value={tab}
         onChange={(t) => setParams({ tab: t })}
         tabs={[
           { id: "overview", label: "Overview" },
+          { id: "checkins", label: "Check-ins", count: toReview },
+          { id: "progress", label: "Progress" },
           { id: "workouts", label: "Workouts" },
           { id: "nutrition", label: "Nutrition" },
-          { id: "checkins", label: "Check-ins" },
           { id: "sessions", label: "Sessions" },
           { id: "billing", label: "Billing" },
+          { id: "profile", label: "Profile" },
         ]}
       />
-      {tab === "overview" && <Overview client={c} />}
+      {checkins.error && <ErrorNote>{checkins.error}</ErrorNote>}
+      {tab === "overview" && <Overview client={c} meta={meta.data} logs={logs} loading={checkins.loading} onTab={(t) => setParams({ tab: t })} />}
+      {tab === "checkins" && <Card title="Weekly check-ins">{checkins.loading ? <Loading /> : <CheckinList clientId={id} logs={logs} staff empty="No check-ins yet. Clients send one each week from their portal." />}</Card>}
+      {tab === "progress" && <ProgressTab meta={meta.data} client={c} logs={logs} loading={checkins.loading} />}
       {tab === "workouts" && <WorkoutsTab clientId={id} />}
       {tab === "nutrition" && <NutritionTab clientId={id} />}
-      {tab === "checkins" && <CheckinsTab clientId={id} />}
       {tab === "sessions" && <SessionsTab clientId={id} />}
       {tab === "billing" && <BillingTab clientId={id} />}
+      {tab === "profile" && <ProfileTab client={c} meta={meta.data} />}
     </>
   );
 }
 
-function Overview({ client }: { client: UserProfile }) {
+// ------------------------------------------------------------------ header
+
+function ClientHeader({ client, meta, logs, onOpenProfile }: { client: UserProfile; meta: ClientMeta | null; logs: MetricsLog[]; onOpenProfile: () => void }) {
+  const status = clientStatus(client, meta);
+  const start = startDateOf(client, meta);
+  const week = weekNumber(start);
+  const schedule = checkinSchedule(meta, logs[0]);
+  const age = ageFrom(client.intake?.birthDate);
+  const scheduleText =
+    schedule.state === "done"
+      ? `Checked in · next ${fmtDate(schedule.nextDate, { weekday: "short", month: "short", day: "numeric" })}`
+      : schedule.state === "due"
+        ? "Check-in due today"
+        : schedule.state === "overdue"
+          ? `Check-in overdue (was due ${fmtDate(schedule.dueDate, { weekday: "short", month: "short", day: "numeric" })})`
+          : `First check-in ${fmtDate(schedule.nextDate, { weekday: "short", month: "short", day: "numeric" })}`;
+  return (
+    <section className="client-hero">
+      <Avatar name={displayNameOf(client)} />
+      <div className="client-hero-main">
+        <div className="client-hero-top">
+          <h1>{displayNameOf(client)}</h1>
+          <Badge status={STATUS_TONE[status]}>{CLIENT_STATUSES.find((s) => s.id === status)?.label}</Badge>
+          {client.role && client.role !== "client" && <Badge status={client.role}>{client.role}</Badge>}
+        </div>
+        <p className="client-hero-sub">
+          {[meta?.program || "No program set", week ? `Week ${week}` : null, age != null ? `${age} yrs` : null, feetInches(client.intake?.heightIn)].filter(Boolean).join(" · ")}
+        </p>
+        <p className="client-hero-contact muted small">
+          {client.email && <a href={`mailto:${client.email}`}>{client.email}</a>}
+          {client.phone && <> · <a href={`tel:${client.phone}`}>{client.phone}</a></>}
+        </p>
+        {meta?.tags?.length ? <ul className="chips chips-tight">{meta.tags.map((t) => <li key={t} className="chip">{t}</li>)}</ul> : null}
+      </div>
+      <div className="client-hero-side">
+        <span className={`checkin-pill checkin-${schedule.state}`}>{scheduleText}</span>
+        <span className="muted small">Check-in day: {WEEKDAY_LABEL[schedule.day]}</span>
+        <Button size="sm" variant="secondary" onClick={onOpenProfile}>Edit coaching details</Button>
+      </div>
+    </section>
+  );
+}
+
+function ClientStats({ client, meta, logs, workouts30 }: { client: UserProfile; meta: ClientMeta | null; logs: MetricsLog[]; workouts30: number }) {
+  const weighed = logs.filter((l) => l.weight != null);
+  const latest = weighed[0];
+  const unit = latest?.unit ?? client.intake?.unit ?? "lb";
+  const startWeight = client.intake?.startWeight ?? weighed[weighed.length - 1]?.weight ?? null;
+  const goal = meta?.goalWeight ?? client.intake?.goalWeight ?? null;
+  const waists = logs.map((l) => measurement(l, "waistIn")).filter((v): v is number => v != null);
+  const compliance = checkinCompliance(logs, startDateOf(client, meta));
+  const last = logs[0];
+  return (
+    <dl className="stats stats-cards client-stats">
+      <div className="stat">
+        <dt>Current weight</dt>
+        <dd>{latest?.weight ?? "—"}{latest && <small>{unit}</small>}</dd>
+        {latest && startWeight != null && <p className="stat-note">{signed(latest.weight! - startWeight)}{unit} since start</p>}
+      </div>
+      <div className="stat">
+        <dt>Goal</dt>
+        <dd>{goal ?? "—"}{goal != null && <small>{unit}</small>}</dd>
+        {goal != null && latest?.weight != null && <p className="stat-note">{Math.abs(latest.weight - goal) < 0.05 ? "Reached" : `${Math.abs(latest.weight - goal).toFixed(1)}${unit} to go`}</p>}
+      </div>
+      <div className="stat">
+        <dt>Waist</dt>
+        <dd>{waists[0] ?? "—"}{waists.length > 0 && <small>in</small>}</dd>
+        {waists.length > 1 && <p className="stat-note">{signed(waists[0] - waists[waists.length - 1])}in since start</p>}
+      </div>
+      <div className="stat">
+        <dt>Check-ins</dt>
+        <dd>{compliance ? `${compliance.done}/${compliance.total}` : logs.length}</dd>
+        <p className="stat-note">{compliance ? `weeks, last ${compliance.total}` : "total"}</p>
+      </div>
+      <div className="stat">
+        <dt>Last check-in</dt>
+        <dd className="dd-text">{last ? fmtDate(last.date, { month: "short", day: "numeric" }) : "—"}</dd>
+        {last && <p className="stat-note">{needsReview(last) ? "Needs your review" : "Reviewed"}</p>}
+      </div>
+      <div className="stat">
+        <dt>Workouts</dt>
+        <dd>{workouts30}</dd>
+        <p className="stat-note">last 30 days</p>
+      </div>
+    </dl>
+  );
+}
+
+// ------------------------------------------------------------------ tabs
+
+function Overview({ client, meta, logs, loading, onTab }: { client: UserProfile; meta: ClientMeta | null; logs: MetricsLog[]; loading: boolean; onTab: (t: Tab) => void }) {
   const notes = useLiveDoc<{ id: string; text: string }>(`clientNotes/${client.id}`);
   const [text, setText] = useState("");
   const [run, busy] = useAction();
   useEffect(() => setText(notes.data?.text ?? ""), [notes.data?.text]);
+  const weights = logs.filter((l) => l.weight != null).map((l) => ({ date: l.date, value: l.weight! })).reverse();
+  const unit = logs.find((l) => l.unit)?.unit ?? "lb";
+  const i = client.intake;
 
   return (
     <div className="grid-2">
-      <Card title="Profile">
+      <div>
+        <Card title="Latest check-in" actions={logs.length > 1 ? <button type="button" className="link" onClick={() => onTab("checkins")}>All check-ins</button> : null}>
+          {loading ? <Loading /> : logs[0] ? <ul className="log-list"><CheckinCard clientId={client.id} log={logs[0]} previous={logs[1]} staff open /></ul> : <Empty>No check-ins yet.</Empty>}
+        </Card>
+        <Card title="Private notes" actions={<span className="muted small">Only coaches see these</span>}>
+          <TextArea label="Notes" rows={6} value={text} onChange={(e) => setText(e.target.value)} placeholder="Injury history, preferences, what motivates them…" />
+          <Button
+            size="sm"
+            busy={busy}
+            disabled={text === (notes.data?.text ?? "")}
+            onClick={() => run(() => setDoc(doc(db, "clientNotes", client.id), { text, updatedAt: serverTimestamp() }, { merge: true }), "Notes saved")}
+          >
+            Save notes
+          </Button>
+        </Card>
+      </div>
+      <div>
+        <Card title="Weight trend" actions={<button type="button" className="link" onClick={() => onTab("progress")}>Progress</button>}>
+          {loading ? <Loading /> : <LineChart points={weights} unit={unit} goal={meta?.goalWeight ?? i?.goalWeight ?? null} label="Weight" />}
+        </Card>
+        <Card title="Goals" actions={<button type="button" className="link" onClick={() => onTab("profile")}>Full profile</button>}>
+          <dl className="details">
+            <div className="span-all"><dt>Main goal</dt><dd className="prose">{i?.primaryGoal || client.goals || "—"}</dd></div>
+            {i?.eventDate && <div><dt>Event date</dt><dd>{fmtDate(i.eventDate, { month: "long", day: "numeric", year: "numeric" })}</dd></div>}
+            {i?.whyNow && <div className="span-all"><dt>Why now</dt><dd className="prose">{i.whyNow}</dd></div>}
+            <div className="span-all"><dt>Injuries / limitations</dt><dd className="prose">{i?.injuries || "None listed"}</dd></div>
+          </dl>
+          {!i?.completedAt && <p className="banner small">This client hasn't filled in their intake questionnaire yet. It's on their Profile page in the portal.</p>}
+        </Card>
+      </div>
+    </div>
+  );
+}
+
+function ProgressTab({ client, meta, logs, loading }: { client: UserProfile; meta: ClientMeta | null; logs: MetricsLog[]; loading: boolean }) {
+  if (loading) return <Loading />;
+  return (
+    <>
+      <Card title="Progress over time">
+        <ProgressCharts logs={logs} goalWeight={meta?.goalWeight ?? client.intake?.goalWeight ?? null} />
+      </Card>
+      <Card title="Compare photos">
+        <PhotoCompare logs={logs} />
+      </Card>
+    </>
+  );
+}
+
+function ProfileTab({ client, meta }: { client: UserProfile; meta: ClientMeta | null }) {
+  const i = client.intake;
+  const unit = i?.unit ?? "lb";
+  const rows: [string, string | null | undefined][] = [
+    ["Age", ageFrom(i?.birthDate)?.toString()],
+    ["Height", feetInches(i?.heightIn)],
+    ["Starting weight", i?.startWeight != null ? `${i.startWeight} ${unit}` : null],
+    ["Goal weight", i?.goalWeight != null ? `${i.goalWeight} ${unit}` : null],
+    ["Event date", i?.eventDate ? fmtDate(i.eventDate, { month: "long", day: "numeric", year: "numeric" }) : null],
+    ["Experience", i?.experience],
+    ["Training days / week", i?.trainingDays?.toString()],
+    ["Trains at", i?.trainingLocation],
+    ["Occupation", i?.occupation],
+    ["Emergency contact", client.emergencyContact],
+  ];
+  const long: [string, string | null | undefined][] = [
+    ["Main goal", i?.primaryGoal || client.goals],
+    ["Why now", i?.whyNow],
+    ["Injuries / limitations", i?.injuries],
+    ["Medical conditions / medications", i?.medical],
+    ["Diet & food preferences", i?.diet],
+  ];
+  return (
+    <div className="grid-2">
+      <CoachingSettings clientId={client.id} meta={meta} />
+      <Card title="Intake questionnaire" actions={i?.completedAt ? <span className="muted small">Completed {fmtDate(i.completedAt, { month: "short", day: "numeric", year: "numeric" })}</span> : <Badge status="requested">Not completed</Badge>}>
         <dl className="details">
-          <div><dt>Email</dt><dd>{client.email ?? "—"}</dd></div>
-          <div><dt>Phone</dt><dd>{client.phone || "—"}</dd></div>
-          <div><dt>Emergency contact</dt><dd>{client.emergencyContact || "—"}</dd></div>
-          <div><dt>Joined</dt><dd>{fmtDate(client.createdAt, { month: "long", day: "numeric", year: "numeric" })}</dd></div>
-          <div className="span-all"><dt>Goals</dt><dd className="prose">{client.goals || "—"}</dd></div>
+          {rows.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v || "—"}</dd></div>)}
+          {long.map(([k, v]) => <div key={k} className="span-all"><dt>{k}</dt><dd className="prose">{v || "—"}</dd></div>)}
+          <div><dt>Joined portal</dt><dd>{fmtDate(client.createdAt, { month: "long", day: "numeric", year: "numeric" })}</dd></div>
         </dl>
       </Card>
-      <Card title="Private notes" actions={<span className="muted small">Only coaches see these</span>}>
-        <TextArea label="Notes" rows={8} value={text} onChange={(e) => setText(e.target.value)} placeholder="Injury history, preferences, what motivates her…" />
-        <Button
-          size="sm"
-          busy={busy}
-          disabled={text === (notes.data?.text ?? "")}
-          onClick={() => run(() => setDoc(doc(db, "clientNotes", client.id), { text, updatedAt: serverTimestamp() }, { merge: true }), "Notes saved")}
-        >
-          Save notes
-        </Button>
-      </Card>
     </div>
+  );
+}
+
+function CoachingSettings({ clientId, meta }: { clientId: string; meta: ClientMeta | null }) {
+  const [run, busy] = useAction();
+  const [status, setStatus] = useState<ClientStatus | "">("");
+  const [program, setProgram] = useState("");
+  const [startDate, setStartDate] = useState("");
+  const [day, setDay] = useState<Weekday>("mon");
+  const [goal, setGoal] = useState("");
+  const [tags, setTags] = useState("");
+  useEffect(() => {
+    setStatus(meta?.status ?? "");
+    setProgram(meta?.program ?? "");
+    setStartDate(meta?.startDate ?? "");
+    setDay(meta?.checkInDay ?? "mon");
+    setGoal(meta?.goalWeight != null ? String(meta.goalWeight) : "");
+    setTags((meta?.tags ?? []).join(", "));
+  }, [meta]);
+
+  async function save() {
+    await run(
+      () =>
+        setDoc(
+          doc(db, "clientMeta", clientId),
+          {
+            status: status || "active",
+            program: program.trim(),
+            startDate: startDate || null,
+            checkInDay: day,
+            goalWeight: num(goal),
+            tags: tags.split(",").map((t) => t.trim()).filter(Boolean).slice(0, 12),
+            updatedAt: serverTimestamp(),
+          },
+          { merge: true },
+        ),
+      "Coaching details saved",
+    );
+  }
+
+  return (
+    <Card title="Coaching details" actions={<span className="muted small">The client sees their program and check-in day</span>}>
+      <div className="form-grid">
+        <Select label="Status" value={status} onChange={(e) => setStatus(e.target.value as ClientStatus)}>
+          <option value="">Automatic (onboarding until intake is done)</option>
+          {CLIENT_STATUSES.map((s) => <option key={s.id} value={s.id}>{s.label}</option>)}
+        </Select>
+        <TextInput label="Program / package" value={program} onChange={(e) => setProgram(e.target.value)} maxLength={120} placeholder="e.g. 16-week wedding prep" list="program-ideas" />
+        <TextInput label="Coaching start date" type="date" value={startDate} onChange={(e) => setStartDate(e.target.value)} />
+        <Select label="Weekly check-in day" value={day} onChange={(e) => setDay(e.target.value as Weekday)}>
+          {WEEKDAYS.map((d) => <option key={d} value={d}>{WEEKDAY_LABEL[d]}</option>)}
+        </Select>
+        <TextInput label="Goal weight" type="number" step="0.1" min={0} value={goal} onChange={(e) => setGoal(e.target.value)} hint="Overrides the client's own goal on charts" />
+        <TextInput label="Tags" value={tags} onChange={(e) => setTags(e.target.value)} placeholder="wedding, online, knee" hint="Separate with commas" />
+      </div>
+      <datalist id="program-ideas">
+        {["Online coaching", "In-person training (Vancouver, WA)", "Wedding prep", "Weight loss", "Bodybuilding", "Nutrition coaching"].map((p) => <option key={p} value={p} />)}
+      </datalist>
+      <Button busy={busy} onClick={save}>Save details</Button>
+    </Card>
   );
 }
 
@@ -155,11 +395,6 @@ function NutritionTab({ clientId }: { clientId: string }) {
       <NutritionPlanModal open={editing !== undefined} onClose={() => setEditing(undefined)} clientId={clientId} plan={editing} />
     </>
   );
-}
-
-function CheckinsTab({ clientId }: { clientId: string }) {
-  const logs = useLiveQuery<MetricsLog>(() => query(collection(db, "users", clientId, "metrics"), orderBy("date", "desc"), limit(50)), [clientId]);
-  return <Card title="Check-ins">{logs.loading ? <Loading /> : <MetricsList clientId={clientId} logs={logs.data} staff />}</Card>;
 }
 
 function SessionsTab({ clientId }: { clientId: string }) {

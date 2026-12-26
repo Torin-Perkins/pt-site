@@ -1,6 +1,7 @@
 import * as functionsV1 from "firebase-functions/v1";
 import { onCall, HttpsError } from "firebase-functions/v2/https";
 import { logger } from "firebase-functions";
+import { getStorage } from "firebase-admin/storage";
 import { FieldValue } from "firebase-admin/firestore";
 import { z } from "zod";
 import { auth, db, COL } from "./lib/firebase.js";
@@ -91,6 +92,12 @@ export const onUserDeleted = functionsV1
       { merge: true },
     );
     await db.collection(COL.trainers).doc(user.uid).set({ active: false }, { merge: true });
+    // Progress photos are personal: remove them with the account.
+    try {
+      await getStorage().bucket().deleteFiles({ prefix: `progress/${user.uid}/` });
+    } catch (err) {
+      logger.warn("Couldn't delete progress photos", { uid: user.uid, err: (err as Error).message });
+    }
   });
 
 const SetRoleInput = z

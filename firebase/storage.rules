@@ -1,0 +1,23 @@
+rules_version = '2';
+
+// Toro Fitness client portal: Cloud Storage.
+// Progress photos live at progress/{clientUid}/{checkinId}/{pose}-{time}.jpg.
+// Only the client and coaches (role claim admin/trainer) can see them; only the
+// client can add them. Everything else is closed.
+service firebase.storage {
+  match /b/{bucket}/o {
+    function role() { return request.auth != null ? request.auth.token.get('role', '') : ''; }
+
+    match /progress/{uid}/{allPaths=**} {
+      allow read: if request.auth != null && (request.auth.uid == uid || role() in ['admin', 'trainer']);
+      allow create, update: if request.auth != null && request.auth.uid == uid && role() == 'client'
+        && request.resource.size < 10 * 1024 * 1024
+        && request.resource.contentType.matches('image/.*');
+      allow delete: if request.auth != null && request.auth.uid == uid;
+    }
+
+    match /{allPaths=**} {
+      allow read, write: if false;
+    }
+  }
+}

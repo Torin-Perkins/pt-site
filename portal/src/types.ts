@@ -11,6 +11,8 @@ export interface UserProfile {
   phone?: string;
   goals?: string;
   emergencyContact?: string;
+  photoURL?: string | null;
+  intake?: Intake;
   timezone?: string;
   claimsUpdatedAt?: Timestamp;
   createdAt?: Timestamp;
@@ -135,15 +137,101 @@ export interface NutritionLog extends LogBase {
   waterOz?: number | null;
 }
 
-export interface MetricsLog extends LogBase {
-  weight?: number | null;
-  unit?: "lb" | "kg";
+/** Body measurements in inches. */
+export interface Measurements {
+  chestIn?: number | null;
   waistIn?: number | null;
   hipsIn?: number | null;
+  armIn?: number | null;
+  thighIn?: number | null;
+}
+export const MEASUREMENTS: { key: keyof Measurements; label: string }[] = [
+  { key: "chestIn", label: "Chest" },
+  { key: "waistIn", label: "Waist" },
+  { key: "hipsIn", label: "Hips" },
+  { key: "armIn", label: "Arm" },
+  { key: "thighIn", label: "Thigh" },
+];
+
+/** 1–10 ratings on the weekly check-in. */
+export type RatingKey = "energy" | "sleepQuality" | "stress" | "hunger" | "digestion" | "trainingAdherence" | "nutritionAdherence";
+export const RATINGS: { key: RatingKey; label: string; low: string; high: string; lowerIsBetter?: boolean }[] = [
+  { key: "trainingAdherence", label: "Stuck to training", low: "Not at all", high: "100%" },
+  { key: "nutritionAdherence", label: "Stuck to nutrition", low: "Not at all", high: "100%" },
+  { key: "energy", label: "Energy", low: "Drained", high: "Great" },
+  { key: "sleepQuality", label: "Sleep quality", low: "Poor", high: "Great" },
+  { key: "stress", label: "Stress", low: "Calm", high: "Very stressed", lowerIsBetter: true },
+  { key: "hunger", label: "Hunger", low: "Never hungry", high: "Always hungry", lowerIsBetter: true },
+  { key: "digestion", label: "Digestion", low: "Poor", high: "Great" },
+];
+
+export type Pose = "front" | "side" | "back";
+export const POSES: Pose[] = ["front", "side", "back"];
+
+/**
+ * A check-in (users/{uid}/metrics). Weekly check-ins have the full set;
+ * older quick check-ins only have weight/waist/hips/sleep/energy/mood.
+ */
+export interface MetricsLog extends LogBase {
+  weekly?: boolean;
+  weight?: number | null;
+  unit?: "lb" | "kg";
+  bodyFatPct?: number | null;
+  measurements?: Measurements;
+  /** Older check-ins kept these at the top level. */
+  waistIn?: number | null;
+  hipsIn?: number | null;
+  ratings?: Partial<Record<RatingKey, number>>;
   sleepHours?: number | null;
+  stepsAvg?: number | null;
+  wins?: string;
+  struggles?: string;
+  questions?: string;
+  /** Storage paths of progress photos. */
+  photos?: Partial<Record<Pose, string>>;
   energy?: number | null;
   mood?: number | null;
   symptoms?: string[];
+}
+
+/** The client's onboarding questionnaire (users/{uid}.intake). */
+export interface Intake {
+  birthDate?: string | null;
+  heightIn?: number | null;
+  unit?: "lb" | "kg";
+  startWeight?: number | null;
+  goalWeight?: number | null;
+  primaryGoal?: string;
+  eventDate?: string | null;
+  experience?: string;
+  trainingDays?: number | null;
+  trainingLocation?: string;
+  injuries?: string;
+  medical?: string;
+  diet?: string;
+  occupation?: string;
+  whyNow?: string;
+  completedAt?: Timestamp | null;
+}
+
+export type ClientStatus = "onboarding" | "active" | "paused" | "archived";
+export const CLIENT_STATUSES: { id: ClientStatus; label: string }[] = [
+  { id: "onboarding", label: "Onboarding" },
+  { id: "active", label: "Active" },
+  { id: "paused", label: "Paused" },
+  { id: "archived", label: "Archived" },
+];
+
+/** Coach-managed coaching details (clientMeta/{clientId}); the client can read it. */
+export interface ClientMeta {
+  id: string;
+  status?: ClientStatus;
+  program?: string;
+  startDate?: string | null;
+  checkInDay?: Weekday;
+  tags?: string[];
+  goalWeight?: number | null;
+  updatedAt?: Timestamp;
 }
 
 export type SessionStatus = "requested" | "confirmed" | "declined" | "cancelled" | "completed" | "no_show";

@@ -156,6 +156,9 @@ so it goes out once. Declined/withdrawn requests send nothing.
 2. **Authentication** → enable *Email/Password* (and *Google* if wanted).
    Add the site's domain under *Settings → Authorized domains*.
 3. **Firestore** → create the database in `us-west1` (Oregon).
+   **Storage** → *Get started* (production mode, same region). Weekly check-in
+   progress photos are stored there under `progress/{clientUid}/`; `storage.rules`
+   lets only that client and coaches see them.
 4. **Stripe** — create an account, then:
    ```bash
    cd firebase/functions && npm install

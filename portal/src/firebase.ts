@@ -2,6 +2,7 @@ import { initializeApp } from "firebase/app";
 import { connectAuthEmulator, getAuth } from "firebase/auth";
 import { connectFirestoreEmulator, getFirestore } from "firebase/firestore";
 import { connectFunctionsEmulator, getFunctions, httpsCallable } from "firebase/functions";
+import { connectStorageEmulator, getStorage } from "firebase/storage";
 
 const env = import.meta.env;
 
@@ -14,17 +15,21 @@ export const app = initializeApp({
   authDomain: env.VITE_FIREBASE_AUTH_DOMAIN,
   projectId: env.VITE_FIREBASE_PROJECT_ID || "missing",
   appId: env.VITE_FIREBASE_APP_ID,
+  // Progress photos. New Firebase projects use <project-id>.firebasestorage.app.
+  storageBucket: env.VITE_FIREBASE_STORAGE_BUCKET || `${env.VITE_FIREBASE_PROJECT_ID || "missing"}.firebasestorage.app`,
 });
 
 export const auth = getAuth(app);
 export const db = getFirestore(app);
 export const functions = getFunctions(app, env.VITE_FUNCTIONS_REGION || "us-west1");
+export const storage = getStorage(app);
 
 if (usingEmulators) {
   const host = window.location.hostname === "localhost" ? "localhost" : "127.0.0.1";
   connectAuthEmulator(auth, `http://${host}:9099`, { disableWarnings: true });
   connectFirestoreEmulator(db, host, 8080);
   connectFunctionsEmulator(functions, host, 5001);
+  connectStorageEmulator(storage, host, 9199);
 }
 
 /** Calls a Cloud Function and returns its data. Errors carry a readable message. */
@@ -47,6 +52,9 @@ export function errorMessage(err: unknown): string {
       "auth/too-many-requests": "Too many attempts. Please wait a minute and try again.",
       "auth/network-request-failed": "Can't reach the server — check your connection.",
       "permission-denied": "You don't have access to do that.",
+      "storage/unauthorized": "You don't have access to that photo.",
+      "storage/retry-limit-exceeded": "The photo upload timed out — check your connection and try again.",
+      "storage/unknown": "Photo storage isn't set up yet. Ask your coach.",
     };
     if (friendly[code]) return friendly[code];
   }

@@ -1,7 +1,8 @@
-import { collection, orderBy, query, where } from "firebase/firestore";
-import { db } from "../firebase";
+import { useEffect, useState } from "react";
+import { collection, collectionGroup, limit, onSnapshot, orderBy, query, where } from "firebase/firestore";
+import { db, errorMessage } from "../firebase";
 import { useLiveDoc, useLiveQuery } from "./useFirestore";
-import type { TrainerProfile, UserProfile, Workout } from "../types";
+import type { MetricsLog, TrainerProfile, UserProfile, Workout } from "../types";
 
 /** Staff only: every client account. */
 export function useClients() {
@@ -42,4 +43,30 @@ export function planCreditsLabel(p: { sessionCredits?: number; mode: string }): 
   if (!p.sessionCredits) return null;
   const n = `${p.sessionCredits} session${p.sessionCredits === 1 ? "" : "s"}`;
   return p.mode === "subscription" ? `${n} every billing period` : n;
+}
+
+/**
+ * Staff: the newest check-ins across every client (collection-group query),
+ * each with the client it belongs to.
+ */
+export function useRecentCheckins(max = 60) {
+  const [state, setState] = useState<{ data: (MetricsLog & { clientId: string })[]; loading: boolean; error: string | null }>({ data: [], loading: true, error: null });
+  useEffect(
+    () =>
+      onSnapshot(
+        query(collectionGroup(db, "metrics"), orderBy("createdAt", "desc"), limit(max)),
+        (snap) =>
+          setState({
+            data: snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<MetricsLog, "id">), clientId: d.ref.parent.parent!.id })),
+            loading: false,
+            error: null,
+          }),
+        (err) => {
+          console.error(err);
+          setState({ data: [], loading: false, error: errorMessage(err) });
+        },
+      ),
+    [max],
+  );
+  return state;
 }

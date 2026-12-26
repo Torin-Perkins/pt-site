@@ -5,9 +5,10 @@ import { useSignedIn } from "../auth";
 import { useLiveDoc, useLiveQuery } from "../lib/useFirestore";
 import { displayNameOf, fmtDate, money } from "../lib/format";
 import { Card, Empty, Loading, PageHeader } from "../components/ui";
-import { useCredits } from "../lib/data";
+import { useClients, useCredits, useRecentCheckins } from "../lib/data";
 import { SessionList } from "../components/Sessions";
-import { isStaffRole, type MembershipAssignment, type Assignment, type Invoice, type NutritionPlan, type Session } from "../types";
+import { WEEKDAY_LABEL, checkinSchedule, needsReview } from "../lib/checkins";
+import { isStaffRole, type ClientMeta, type MetricsLog, type MembershipAssignment, type Assignment, type Invoice, type NutritionPlan, type Session } from "../types";
 
 function greeting() {
   const h = new Date().getHours();
@@ -47,6 +48,10 @@ function ClientHome() {
     () => query(collection(db, "invoices"), where("clientId", "==", uid), orderBy("stripeCreated", "desc"), limit(20)),
     [uid],
   );
+  const meta = useLiveDoc<ClientMeta>(`clientMeta/${uid}`);
+  const lastCheckin = useLiveQuery<MetricsLog>(() => query(collection(db, "users", uid, "metrics"), orderBy("date", "desc"), limit(1)), [uid]);
+  const schedule = checkinSchedule(meta.data, lastCheckin.data[0]);
+  const newFeedback = lastCheckin.data[0]?.trainerComment ? lastCheckin.data[0] : null;
 
   const upcoming = sessions.data.filter((s) => s.status === "confirmed" || s.status === "requested");
   const todo = assignments.data.filter((a) => !a.completedAt);
@@ -61,11 +66,41 @@ function ClientHome() {
           Your coach set you up with the <strong>{offer.data.planName}</strong> membership. <Link to="/billing">Add your card to start</Link>
         </div>
       )}
+      {!profile?.intake?.completedAt && (
+        <div className="banner">
+          Welcome! Start by filling in your <Link to="/profile">coaching questionnaire</Link> so your coach can build your plan.
+        </div>
+      )}
       {open.length > 0 && (
         <div className="banner">
           You have {open.length} open invoice{open.length > 1 ? "s" : ""} ({money(open.reduce((n, i) => n + i.amountRemaining, 0), open[0].currency)}).{" "}
           <Link to="/billing">View & pay</Link>
         </div>
+      )}
+      {!lastCheckin.loading && (
+        <section className={`checkin-callout checkin-${schedule.state}`}>
+          <div>
+            <h2>
+              {schedule.state === "done"
+                ? "You're checked in for this week"
+                : schedule.state === "due"
+                  ? "Your weekly check-in is due today"
+                  : schedule.state === "overdue"
+                    ? "Your weekly check-in is overdue"
+                    : "Send your first weekly check-in"}
+            </h2>
+            <p>
+              {schedule.state === "done"
+                ? `Next one: ${fmtDate(schedule.nextDate, { weekday: "long", month: "short", day: "numeric" })}.`
+                : `Weight, measurements, photos and how your week went. Check-ins are every ${WEEKDAY_LABEL[schedule.day]}.`}
+              {newFeedback && <> Your coach replied to your last check-in.</>}
+            </p>
+          </div>
+          <div className="row">
+            {schedule.state !== "done" && <Link className="btn btn-primary" to="/checkin">Check in now</Link>}
+            <Link className="btn btn-secondary" to="/progress">My progress</Link>
+          </div>
+        </section>
       )}
       <div className="grid-2">
         <Card
@@ -113,7 +148,7 @@ function ClientHome() {
           <div className="quick-actions">
             <Link className="btn btn-secondary" to="/log/workout">Log a workout</Link>
             <Link className="btn btn-secondary" to="/log?tab=nutrition&new=1">Log meals</Link>
-            <Link className="btn btn-secondary" to="/log?tab=checkins&new=1">Check in</Link>
+            <Link className="btn btn-secondary" to="/checkin">Weekly check-in</Link>
           </div>
         </Card>
       </div>
@@ -161,6 +196,11 @@ function StaffHome() {
     () => query(collection(db, "sessions"), where("trainerId", "==", uid), where("start", "<", now), orderBy("start", "desc"), limit(20)),
     [uid],
   );
+  // Newest check-ins across all clients; the unreviewed ones are the coach's to-do list.
+  const recentCheckins = useRecentCheckins();
+  const clients = useClients();
+  const nameOf = (id: string) => displayNameOf(clients.data.find((c) => c.id === id));
+  const toReview = recentCheckins.data.filter(needsReview);
   const confirmed = upcoming.data.filter((s) => s.status === "confirmed");
   const pendingRequests = requests.data.filter((s) => s.start.toMillis() > Date.now());
   const toClose = past.data.filter((s) => s.status === "confirmed");
@@ -169,6 +209,28 @@ function StaffHome() {
     <>
       <PageHeader title={`${greeting()}${name ? `, ${name}` : ""}`} subtitle="Your requests and sessions at a glance." />
       <div className="grid-2">
+        <Card title={`Check-ins to review${toReview.length ? ` (${toReview.length})` : ""}`} actions={<Link className="link" to="/clients">All clients</Link>}>
+          {recentCheckins.loading ? (
+            <Loading />
+          ) : recentCheckins.error ? (
+            <p className="muted small">Couldn't load check-ins: {recentCheckins.error}</p>
+          ) : toReview.length === 0 ? (
+            <Empty>All caught up.</Empty>
+          ) : (
+            <ul className="simple-list">
+              {toReview.slice(0, 10).map((l) => {
+                const cid = l.clientId;
+                return (
+                  <li key={`${cid}-${l.id}`}>
+                    <Link to={`/clients/${cid}?tab=checkins`}>{nameOf(cid)}</Link>
+                    <span className="muted small">{fmtDate(l.date)}{l.weight != null ? ` · ${l.weight}${l.unit ?? "lb"}` : ""}</span>
+                    {l.questions ? <span className="badge badge-warn">Has a question</span> : null}
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </Card>
         <Card title={`Session requests${pendingRequests.length ? ` (${pendingRequests.length})` : ""}`}>
           {requests.loading ? <Loading /> : <SessionList sessions={pendingRequests} viewer="staff" showClient empty="No requests waiting." />}
         </Card>

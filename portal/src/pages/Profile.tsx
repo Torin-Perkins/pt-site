@@ -1,11 +1,12 @@
 import { useEffect, useState, type FormEvent } from "react";
-import { doc, updateDoc } from "firebase/firestore";
+import { doc, serverTimestamp, updateDoc } from "firebase/firestore";
 import { sendPasswordResetEmail, updateProfile } from "firebase/auth";
 import { auth, db } from "../firebase";
 import { useSignedIn } from "../auth";
 import { useLiveDoc } from "../lib/useFirestore";
-import { Button, Card, PageHeader, TextArea, TextInput, useAction } from "../components/ui";
-import { isStaffRole, type TrainerProfile } from "../types";
+import { Button, Card, PageHeader, Select, TextArea, TextInput, useAction } from "../components/ui";
+import { num } from "../lib/format";
+import { isStaffRole, type Intake, type TrainerProfile } from "../types";
 
 export default function Profile() {
   const { uid, profile, role, user } = useSignedIn();
@@ -47,6 +48,7 @@ export default function Profile() {
           <Button type="submit" busy={busy}>Save</Button>
         </Card>
       </form>
+      {role === "client" && <IntakeForm uid={uid} intake={profile?.intake} />}
       {isStaffRole(role) && <CoachProfile uid={uid} />}
       <Card title="Password">
         <p className="muted">We'll email you a link to set a new password.</p>
@@ -92,5 +94,106 @@ function CoachProfile({ uid }: { uid: string }) {
         </div>
       </div>
     </Card>
+  );
+}
+
+const GOALS = ["Wedding or event prep", "Weight loss", "Bodybuilding / build muscle", "Get stronger", "General health & energy"];
+const EXPERIENCE = ["New to training", "Some experience (under 1 year)", "1–3 years", "3+ years"];
+
+/** Onboarding questionnaire. Coaches see the answers on the client's profile. */
+function IntakeForm({ uid, intake }: { uid: string; intake?: Intake }) {
+  const [run, busy] = useAction();
+  const [f, setF] = useState<Record<string, string>>({});
+  useEffect(() => {
+    const i = intake ?? {};
+    const ft = i.heightIn ? Math.floor(i.heightIn / 12) : null;
+    setF({
+      birthDate: i.birthDate ?? "",
+      heightFt: ft != null ? String(ft) : "",
+      heightIn: i.heightIn ? String(Math.round(i.heightIn - (ft ?? 0) * 12)) : "",
+      unit: i.unit ?? "lb",
+      startWeight: i.startWeight != null ? String(i.startWeight) : "",
+      goalWeight: i.goalWeight != null ? String(i.goalWeight) : "",
+      primaryGoal: i.primaryGoal ?? "",
+      eventDate: i.eventDate ?? "",
+      experience: i.experience ?? "",
+      trainingDays: i.trainingDays != null ? String(i.trainingDays) : "",
+      trainingLocation: i.trainingLocation ?? "",
+      injuries: i.injuries ?? "",
+      medical: i.medical ?? "",
+      diet: i.diet ?? "",
+      occupation: i.occupation ?? "",
+      whyNow: i.whyNow ?? "",
+    });
+  }, [intake]);
+  const set = (k: string) => (e: { target: { value: string } }) => setF((x) => ({ ...x, [k]: e.target.value }));
+  const v = (k: string) => f[k] ?? "";
+
+  async function save(e: FormEvent) {
+    e.preventDefault();
+    const ft = num(v("heightFt"));
+    const inch = num(v("heightIn"));
+    const data: Intake = {
+      birthDate: v("birthDate") || null,
+      heightIn: ft != null || inch != null ? (ft ?? 0) * 12 + (inch ?? 0) : null,
+      unit: v("unit") === "kg" ? "kg" : "lb",
+      startWeight: num(v("startWeight")),
+      goalWeight: num(v("goalWeight")),
+      primaryGoal: v("primaryGoal").trim(),
+      eventDate: v("eventDate") || null,
+      experience: v("experience"),
+      trainingDays: num(v("trainingDays")),
+      trainingLocation: v("trainingLocation").trim(),
+      injuries: v("injuries").trim(),
+      medical: v("medical").trim(),
+      diet: v("diet").trim(),
+      occupation: v("occupation").trim(),
+      whyNow: v("whyNow").trim(),
+    };
+    await run(
+      () => updateDoc(doc(db, "users", uid), { intake: { ...data, completedAt: intake?.completedAt ?? serverTimestamp() } }),
+      intake?.completedAt ? "Questionnaire updated" : "Thanks! Your coach can see your answers now",
+    );
+  }
+
+  return (
+    <form onSubmit={save}>
+      <Card title="Coaching questionnaire" actions={intake?.completedAt ? <span className="muted small">Your coach can see this</span> : <span className="badge badge-warn">Please fill this in</span>}>
+        <p className="muted small">Helps your coach build the right plan. You can update it any time.</p>
+        <div className="form-grid">
+          <Select label="Main goal" value={v("primaryGoal")} onChange={set("primaryGoal")} required>
+            <option value="">Choose one…</option>
+            {GOALS.map((g) => <option key={g} value={g}>{g}</option>)}
+            {v("primaryGoal") && !GOALS.includes(v("primaryGoal")) && <option value={v("primaryGoal")}>{v("primaryGoal")}</option>}
+          </Select>
+          <TextInput label="Wedding / event date (if any)" type="date" value={v("eventDate")} onChange={set("eventDate")} />
+          <TextInput label="Date of birth" type="date" value={v("birthDate")} onChange={set("birthDate")} />
+          <div className="row">
+            <TextInput label="Height (ft)" type="number" min={3} max={8} value={v("heightFt")} onChange={set("heightFt")} />
+            <TextInput label="(in)" type="number" min={0} max={11} value={v("heightIn")} onChange={set("heightIn")} />
+          </div>
+          <div className="row">
+            <TextInput label="Current weight" type="number" step="0.1" min={0} value={v("startWeight")} onChange={set("startWeight")} />
+            <TextInput label="Goal weight" type="number" step="0.1" min={0} value={v("goalWeight")} onChange={set("goalWeight")} />
+            <Select label="Unit" value={v("unit")} onChange={set("unit")}>
+              <option value="lb">lb</option>
+              <option value="kg">kg</option>
+            </Select>
+          </div>
+          <Select label="Training experience" value={v("experience")} onChange={set("experience")}>
+            <option value="">Choose one…</option>
+            {EXPERIENCE.map((x) => <option key={x} value={x}>{x}</option>)}
+          </Select>
+          <TextInput label="Days per week you can train" type="number" min={1} max={7} value={v("trainingDays")} onChange={set("trainingDays")} />
+          <TextInput label="Where you'll train" value={v("trainingLocation")} onChange={set("trainingLocation")} placeholder="Gym, home with dumbbells, in person in Vancouver…" maxLength={200} />
+          <TextInput label="Occupation" value={v("occupation")} onChange={set("occupation")} placeholder="Desk job, on your feet, shift work…" maxLength={200} />
+          <TextArea label="Why now? What would make the next 3 months a success?" className="span-2" value={v("whyNow")} onChange={set("whyNow")} maxLength={2000} />
+          <TextArea label="Injuries, pain or limitations" className="span-2" value={v("injuries")} onChange={set("injuries")} maxLength={2000} placeholder="Old knee injury, lower back tightness… or 'none'" />
+          <TextArea label="Medical conditions or medications your coach should know about" className="span-2" value={v("medical")} onChange={set("medical")} maxLength={2000} />
+          <TextArea label="Diet & food preferences" className="span-2" value={v("diet")} onChange={set("diet")} maxLength={2000} placeholder="Allergies, foods you love or avoid, typical day of eating…" />
+        </div>
+        <Button type="submit" busy={busy}>{intake?.completedAt ? "Update answers" : "Send to my coach"}</Button>
+      </Card>
+    </form>
   );
 }

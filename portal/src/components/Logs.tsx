@@ -10,7 +10,7 @@ import type { MetricsLog, NutritionLog, WorkoutLog } from "../types";
 export type LogKind = "workoutLogs" | "nutritionLogs" | "metrics";
 
 /** Coach feedback: shown to everyone, editable by staff. */
-function Feedback({ clientId, kind, log, staff }: { clientId: string; kind: LogKind; log: { id: string; trainerComment?: string }; staff: boolean }) {
+export function Feedback({ clientId, kind, log, staff }: { clientId: string; kind: LogKind; log: { id: string; trainerComment?: string }; staff: boolean }) {
   const { uid } = useSignedIn();
   const [editing, setEditing] = useState(false);
   const [text, setText] = useState(log.trainerComment ?? "");
@@ -36,10 +36,10 @@ function Feedback({ clientId, kind, log, staff }: { clientId: string; kind: LogK
           busy={busy}
           onClick={async () => {
             const ok = await run(
-              () => updateDoc(doc(db, "users", clientId, kind, log.id), { trainerComment: text.trim(), reviewedBy: uid, reviewedAt: serverTimestamp() }),
+              () => updateDoc(doc(db, "users", clientId, kind, log.id), { trainerComment: text.trim(), reviewedBy: uid, reviewedAt: serverTimestamp() }).then(() => true),
               "Feedback saved",
             );
-            if (ok !== undefined) setEditing(false);
+            if (ok) setEditing(false);
           }}
         >
           Save

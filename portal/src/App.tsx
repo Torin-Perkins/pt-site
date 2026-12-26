@@ -23,6 +23,8 @@ import ClientBilling from "./pages/billing/ClientBilling";
 import StaffBilling from "./pages/billing/StaffBilling";
 import Users from "./pages/admin/Users";
 import Profile from "./pages/Profile";
+import CheckinForm from "./pages/checkin/CheckinForm";
+import MyProgress from "./pages/checkin/MyProgress";
 
 function NotConfigured() {
   return (
@@ -84,6 +86,8 @@ export default function App() {
         <Route path="workouts/:id/edit" element={<Protected roles={STAFF}><WorkoutEditor /></Protected>} />
         <Route path="log" element={<Protected roles={["client"]}><LogPage /></Protected>} />
         <Route path="log/workout" element={<Protected roles={["client"]}><WorkoutLogForm /></Protected>} />
+        <Route path="checkin" element={<Protected roles={["client"]}><CheckinForm /></Protected>} />
+        <Route path="progress" element={<Protected roles={["client"]}><MyProgress /></Protected>} />
         <Route path="nutrition" element={<Protected roles={["client"]}><MyNutrition /></Protected>} />
         <Route path="schedule" element={<ByRole client={<ClientSchedule />} staff={<TrainerSchedule />} />} />
         <Route path="schedule/availability" element={<Protected roles={STAFF}><AvailabilityEditor /></Protected>} />

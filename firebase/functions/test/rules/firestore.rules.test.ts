@@ -14,6 +14,7 @@ import {
   doc,
   getDoc,
   getDocs,
+  collectionGroup,
   query,
   serverTimestamp,
   setDoc,
@@ -276,5 +277,57 @@ describe("scheduling & billing are function-only", () => {
     await assertSucceeds(updateDoc(doc(trainer(), "trainers/trainer1"), { bio: "Strength coach" }));
     await assertFails(updateDoc(doc(trainer(), "trainers/trainer1"), { active: false }));
     await assertFails(updateDoc(doc(client(), "trainers/trainer1"), { bio: "x" }));
+  });
+});
+
+describe("client profiles & weekly check-ins", () => {
+  it("clients fill in their intake questionnaire, nothing else", async () => {
+    await assertSucceeds(
+      updateDoc(doc(client(), "users/client1"), {
+        intake: { primaryGoal: "Wedding or event prep", heightIn: 70, goalWeight: 180, injuries: "left knee", completedAt: serverTimestamp() },
+      }),
+    );
+    await assertFails(updateDoc(doc(client(), "users/client1"), { intake: { role: "admin" } }));
+    await assertFails(updateDoc(doc(client(), "users/client1"), { intake: "not a map" }));
+    await assertFails(updateDoc(doc(otherClient(), "users/client1"), { intake: { primaryGoal: "x" } }));
+  });
+
+  it("coaches manage coaching details; the client can only read theirs", async () => {
+    const meta = { status: "active", program: "16-week wedding prep", startDate: "2026-12-01", checkInDay: "sun", goalWeight: 175, tags: ["wedding"], updatedAt: serverTimestamp() };
+    await assertSucceeds(setDoc(doc(trainer(), "clientMeta/client1"), meta));
+    await assertSucceeds(getDoc(doc(client(), "clientMeta/client1")));
+    await assertFails(getDoc(doc(otherClient(), "clientMeta/client1")));
+    await assertFails(setDoc(doc(client(), "clientMeta/client1"), meta));
+    await assertFails(setDoc(doc(trainer(), "clientMeta/client2"), { ...meta, status: "vip" }));
+    await assertFails(setDoc(doc(trainer(), "clientMeta/client2"), { ...meta, checkInDay: "someday" }));
+    await assertFails(setDoc(doc(trainer(), "clientMeta/client2"), { ...meta, role: "admin" }));
+  });
+
+  it("clients send weekly check-ins; coaches review them", async () => {
+    const checkin = {
+      weekly: true,
+      date: "2026-12-20",
+      weight: 184.2,
+      unit: "lb",
+      measurements: { waistIn: 34 },
+      ratings: { energy: 7, stress: 4 },
+      photos: { front: "progress/client1/c1/front-1.jpg" },
+      wins: "Hit protein every day",
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    };
+    await assertSucceeds(setDoc(doc(client(), "users/client1/metrics/c1"), checkin));
+    await assertFails(setDoc(doc(otherClient(), "users/client1/metrics/c2"), checkin));
+    await assertSucceeds(updateDoc(doc(trainer(), "users/client1/metrics/c1"), { reviewedBy: "trainer1", reviewedAt: serverTimestamp() }));
+    await assertFails(updateDoc(doc(trainer(), "users/client1/metrics/c1"), { weight: 150 }));
+    await assertFails(updateDoc(doc(client(), "users/client1/metrics/c1"), { reviewedBy: "client1", reviewedAt: serverTimestamp() }));
+  });
+
+  it("only coaches can list check-ins across all clients", async () => {
+    await env.withSecurityRulesDisabled(async (ctx) => {
+      await setDoc(doc(ctx.firestore(), "users/client2/metrics/m1"), { date: "2026-12-19", createdAt: new Date() });
+    });
+    await assertSucceeds(getDocs(query(collectionGroup(trainer(), "metrics"))));
+    await assertFails(getDocs(query(collectionGroup(client(), "metrics"))));
   });
 });

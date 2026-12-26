@@ -16,6 +16,8 @@ interface NavItem {
 const NAV: NavItem[] = [
   { to: "/", label: "Home", roles: ["client", "trainer", "admin"], end: true },
   { to: "/workouts", label: "Workouts", roles: ["client", "trainer", "admin"] },
+  { to: "/checkin", label: "Check-in", roles: ["client"] },
+  { to: "/progress", label: "Progress", roles: ["client"] },
   { to: "/log", label: "My log", roles: ["client"] },
   { to: "/nutrition", label: "Nutrition", roles: ["client"] },
   { to: "/schedule", label: "Schedule", roles: ["client", "trainer", "admin"] },

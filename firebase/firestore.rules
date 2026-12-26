@@ -40,8 +40,22 @@ service cloud.firestore {
       allow read: if isSelf(uid) || isStaff();
       allow update: if isSelf(uid)
         && onlyChanges(['displayName', 'phone', 'photoURL', 'timezone', 'goals',
-                        'emergencyContact', 'preferences'])
-        && optText('displayName', 80) && optText('phone', 30) && optText('goals', 2000);
+                        'emergencyContact', 'preferences', 'intake'])
+        && optText('displayName', 80) && optText('phone', 30) && optText('goals', 2000)
+        && intakeOk();
+
+      // Onboarding questionnaire: { birthDate, heightIn, unit, startWeight,
+      //   goalWeight, primaryGoal, eventDate, experience, trainingDays,
+      //   trainingLocation, injuries, medical, diet, occupation, whyNow, completedAt }
+      function intakeOk() {
+        let i = incoming().get('intake', null);
+        return i == null || (i is map && i.keys().size() <= 20
+          && i.keys().hasOnly(['birthDate', 'heightIn', 'unit', 'startWeight', 'goalWeight',
+                               'primaryGoal', 'eventDate', 'experience', 'trainingDays',
+                               'trainingLocation', 'injuries', 'medical', 'diet', 'occupation',
+                               'whyNow', 'completedAt'])
+          && (!('completedAt' in i) || i.completedAt is timestamp));
+      }
       allow create, delete: if false;
 
       // Client-owned logs. Trainers can read them and leave feedback.
@@ -94,14 +108,43 @@ service cloud.firestore {
         allow update: if (isSelf(uid) && isClient() && logOk() && clientEditOk()) || (isStaff() && feedbackOnly());
         allow delete: if isSelf(uid);
       }
-      // Check-ins: { date, weight, unit, bodyFatPct, measurements: {...},
-      //   sleepHours, energy (1-5), mood (1-5), symptoms: [...], notes }
+      // Weekly check-ins: { weekly: true, date, weight, unit, bodyFatPct,
+      //   measurements: { chestIn, waistIn, hipsIn, armIn, thighIn },
+      //   ratings: { energy, sleepQuality, stress, hunger, digestion,
+      //   trainingAdherence, nutritionAdherence } (1-10), sleepHours, stepsAvg,
+      //   wins, struggles, questions, photos: { front, side, back } (Storage
+      //   paths under progress/{uid}/), notes }
       match /metrics/{logId} {
         allow read: if isSelf(uid) || isStaff();
         allow create: if isSelf(uid) && isClient() && logOk() && clientEditOk();
         allow update: if (isSelf(uid) && isClient() && logOk() && clientEditOk()) || (isStaff() && feedbackOnly());
         allow delete: if isSelf(uid);
       }
+    }
+
+    // Weekly check-ins across every client, for the coach's review queue
+    // (collection-group query on "metrics").
+    match /{path=**}/metrics/{logId} {
+      allow read: if isStaff();
+    }
+
+    // Coaching details a coach manages for a client; the client can read them
+    // (program name, check-in day, goal).
+    // { status: onboarding | active | paused | archived, program, startDate,
+    //   checkInDay: mon..sun, goalWeight, tags: [...], updatedAt }
+    match /clientMeta/{clientId} {
+      function metaOk() {
+        return incoming().keys().hasOnly(['status', 'program', 'startDate', 'checkInDay', 'goalWeight', 'tags', 'updatedAt'])
+          && incoming().get('status', 'active') in ['onboarding', 'active', 'paused', 'archived']
+          && incoming().get('checkInDay', 'mon') in ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun']
+          && optText('program', 120)
+          && (incoming().get('startDate', null) == null || isDateString(incoming().startDate))
+          && (!('tags' in incoming()) || (incoming().tags is list && incoming().tags.size() <= 12))
+          && incoming().updatedAt == request.time;
+      }
+      allow read: if isSelf(clientId) || isStaff();
+      allow create, update: if isStaff() && metaOk();
+      allow delete: if isStaff();
     }
 
     // Private trainer notes about a client. Never visible to the client.

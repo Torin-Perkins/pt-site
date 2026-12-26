@@ -4,9 +4,10 @@ import { collection, limit, orderBy, query } from "firebase/firestore";
 import { db } from "../../firebase";
 import { useSignedIn } from "../../auth";
 import { useLiveQuery } from "../../lib/useFirestore";
-import { MetricsList, NutritionLogList, WorkoutLogList } from "../../components/Logs";
+import { NutritionLogList, WorkoutLogList } from "../../components/Logs";
+import { CheckinList } from "../../components/Checkins";
 import { Button, ErrorNote, Loading, PageHeader, Tabs } from "../../components/ui";
-import { CheckinModal, NutritionLogModal } from "./LogForms";
+import { NutritionLogModal } from "./LogForms";
 import type { MetricsLog, NutritionLog, WorkoutLog } from "../../types";
 
 type Tab = "workouts" | "nutrition" | "checkins";
@@ -15,7 +16,7 @@ export default function LogPage() {
   const { uid } = useSignedIn();
   const [params, setParams] = useSearchParams();
   const tab = (params.get("tab") as Tab) || "workouts";
-  const [modal, setModal] = useState<null | "nutrition" | "checkins">(params.get("new") ? (tab === "workouts" ? null : tab) : null);
+  const [modal, setModal] = useState<null | "nutrition">(params.get("new") && tab === "nutrition" ? "nutrition" : null);
 
   const workouts = useLiveQuery<WorkoutLog>(() => query(collection(db, "users", uid, "workoutLogs"), orderBy("date", "desc"), limit(50)), [uid]);
   const meals = useLiveQuery<NutritionLog>(() => query(collection(db, "users", uid, "nutritionLogs"), orderBy("date", "desc"), limit(50)), [uid]);
@@ -25,8 +26,10 @@ export default function LogPage() {
   const action =
     tab === "workouts" ? (
       <Link className="btn btn-primary" to="/log/workout">Log a workout</Link>
+    ) : tab === "nutrition" ? (
+      <Button onClick={() => setModal("nutrition")}>Log meals</Button>
     ) : (
-      <Button onClick={() => setModal(tab)}>{tab === "nutrition" ? "Log meals" : "Check in"}</Button>
+      <Link className="btn btn-primary" to="/checkin">Check in</Link>
     );
 
   return (
@@ -49,10 +52,9 @@ export default function LogPage() {
       ) : tab === "nutrition" ? (
         <NutritionLogList clientId={uid} logs={meals.data} staff={false} />
       ) : (
-        <MetricsList clientId={uid} logs={checkins.data} staff={false} />
+        <CheckinList clientId={uid} logs={checkins.data} staff={false} />
       )}
       <NutritionLogModal open={modal === "nutrition"} onClose={() => setModal(null)} />
-      <CheckinModal open={modal === "checkins"} onClose={() => setModal(null)} />
     </>
   );
 }

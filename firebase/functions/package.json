@@ -11,7 +11,7 @@
     "build": "tsc -p tsconfig.json",
     "build:watch": "tsc -p tsconfig.json --watch",
     "test": "vitest run test/unit",
-    "test:rules": "firebase emulators:exec --config ../firebase.json --project demo-toro --only firestore \"vitest run test/rules\"",
+    "test:rules": "firebase emulators:exec --config ../firebase.json --project demo-toro --only firestore,storage \"vitest run test/rules\"",
     "test:e2e": "npm run build && firebase emulators:exec --config ../firebase.json --project demo-toro --only auth,firestore,functions \"vitest run test/e2e\"",
     "test:all": "npm test && npm run test:rules && npm run test:integration && npm run test:e2e",
     "serve": "npm run build && firebase emulators:start --config ../firebase.json --project demo-toro",
