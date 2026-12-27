@@ -16,3 +16,12 @@ describe("normalizeBaseUrl", () => {
     expect(() => new URL(`${normalizeBaseUrl(raw)}/portal/billing?checkout=success`)).not.toThrow();
   });
 });
+
+describe("WAIVER_VERSION", () => {
+  it("matches the waiver version clients sign in the portal", async () => {
+    const { readFileSync } = await import("node:fs");
+    const { WAIVER_VERSION } = await import("../../src/config.js");
+    const portal = readFileSync(new URL("../../../../portal/src/content/onboarding.ts", import.meta.url), "utf8");
+    expect(portal).toContain(`export const WAIVER_VERSION = "${WAIVER_VERSION}";`);
+  });
+});

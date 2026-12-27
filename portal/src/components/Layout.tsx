@@ -3,6 +3,7 @@ import { NavLink, Outlet, useLocation } from "react-router";
 import { useSignedIn } from "../auth";
 import { usingEmulators } from "../firebase";
 import { displayNameOf } from "../lib/format";
+import { useOnboarding } from "../lib/onboarding";
 import { Avatar, Badge } from "./ui";
 import type { Role } from "../types";
 
@@ -34,6 +35,9 @@ export default function Layout() {
   useEffect(() => setOpen(false), [location.pathname]);
 
   const name = displayNameOf(profile ?? { email: user.email });
+  // New clients see "Get started" at the top until onboarding is done.
+  const ob = useOnboarding(role === "client" ? user.uid : null, profile);
+  const nav = role === "client" && !ob.loading && !ob.complete ? [{ to: "/onboarding", label: "Get started", roles: ["client" as Role] }, ...NAV] : NAV;
   return (
     <div className={`shell ${open ? "nav-open" : ""}`}>
       <a className="skip-link" href="#main">Skip to content</a>
@@ -60,7 +64,7 @@ export default function Layout() {
         </a>
         <nav aria-label="Portal">
           <ul>
-            {NAV.filter((n) => n.roles.includes(role)).map((n) => (
+            {nav.filter((n) => n.roles.includes(role)).map((n) => (
               <li key={n.to}>
                 <NavLink to={n.to} end={n.end} className={({ isActive }) => `nav-item ${isActive ? "is-active" : ""}`}>
                   {n.label}

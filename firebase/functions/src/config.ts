@@ -70,3 +70,10 @@ export const COACH_EMAIL = defineString("COACH_EMAIL", {
   default: "torin@torofitness.fit",
   description: "Business inbox that receives a copy of every coach-facing portal email",
 });
+
+/**
+ * Current liability waiver version. Clients must have signed this version
+ * (users/{uid}/agreements/waiver-{version}) before they can request a session.
+ * Keep in sync with WAIVER_VERSION in portal/src/content/onboarding.ts.
+ */
+export const WAIVER_VERSION = "2026-12-27";

@@ -7,7 +7,8 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { deleteApp, initializeApp, type FirebaseApp } from "firebase/app";
 import { connectAuthEmulator, createUserWithEmailAndPassword, getAuth, type Auth } from "firebase/auth";
 import { connectFunctionsEmulator, getFunctions, httpsCallable } from "firebase/functions";
-import { connectFirestoreEmulator, doc, getDoc, getFirestore } from "firebase/firestore";
+import { connectFirestoreEmulator, doc, getDoc, getFirestore, serverTimestamp, setDoc } from "firebase/firestore";
+import { WAIVER_VERSION } from "../../src/config.js";
 import { initializeApp as initAdmin } from "firebase-admin/app";
 import { getAuth as adminAuth } from "firebase-admin/auth";
 import { getFirestore as adminDb } from "firebase-admin/firestore";
@@ -52,6 +53,18 @@ async function waitForRole(a: Actor, role: string) {
     await new Promise((r) => setTimeout(r, 250));
   }
   throw new Error(`role ${role} never appeared`);
+}
+
+/** Signs the current liability waiver as the client (through the security rules). */
+async function signWaiver(a: Actor) {
+  await setDoc(doc(a.db, "users", a.uid, "agreements", `waiver-${WAIVER_VERSION}`), {
+    type: "waiver",
+    version: WAIVER_VERSION,
+    title: "Liability Waiver",
+    text: "Test waiver text. ".repeat(40),
+    signedName: "Test Client",
+    agreedAt: serverTimestamp(),
+  });
 }
 
 async function expectError(p: Promise<unknown>, code: string) {
@@ -156,6 +169,11 @@ describe("scheduling", () => {
     await expectError(clientA.call("requestSession", { trainerId: trainerA.uid, start: offHour }), "failed-precondition");
     await expectError(clientA.call("requestSession", { trainerId: clientB.uid, start: slot }), "not-found");
     await expectError(trainerA.call("requestSession", { trainerId: trainerA.uid, start: slot }), "permission-denied");
+
+    // No signed waiver, no booking.
+    await expectError(clientA.call("requestSession", { trainerId: trainerA.uid, start: slot }), "failed-precondition");
+    await signWaiver(clientA);
+    await signWaiver(clientB);
 
     // No credits, no booking.
     await expectError(clientA.call("requestSession", { trainerId: trainerA.uid, start: slot }), "failed-precondition");

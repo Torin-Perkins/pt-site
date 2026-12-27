@@ -10,9 +10,10 @@ import { Button, Card, Empty, Loading, PageHeader, Select, TextArea, useAction }
 import { SessionList } from "../../components/Sessions";
 import SlotPicker from "../../components/SlotPicker";
 import type { Availability, Session } from "../../types";
+import { useOnboarding } from "../../lib/onboarding";
 
 export default function ClientSchedule() {
-  const { uid } = useSignedIn();
+  const { uid, profile } = useSignedIn();
   const trainers = useTrainers();
   const { credits, loading: creditsLoading } = useCredits(uid);
   const [trainerId, setTrainerId] = useState("");
@@ -35,6 +36,8 @@ export default function ClientSchedule() {
     () => query(collection(db, "sessions"), where("clientId", "==", uid), where("start", "<", now), orderBy("start", "desc"), limit(20)),
     [uid],
   );
+
+  const ob = useOnboarding(uid, profile);
 
   async function request() {
     if (!slot) return;
@@ -59,8 +62,13 @@ export default function ClientSchedule() {
         }
       />
       <Card title="Request a session">
-        {trainers.loading || creditsLoading ? (
+        {trainers.loading || creditsLoading || ob.loading ? (
           <Loading />
+        ) : !ob.waiver ? (
+          <div className="stack">
+            <Empty>Please sign the liability waiver before your first session. It's part of getting started and takes a few minutes.</Empty>
+            <div><Link className="btn btn-primary" to="/onboarding">Finish getting started</Link></div>
+          </div>
         ) : credits < 1 ? (
           <div className="stack">
             <Empty>You don't have any session credits left. Each session uses one credit.</Empty>

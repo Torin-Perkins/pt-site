@@ -108,6 +108,32 @@ service cloud.firestore {
         allow update: if (isSelf(uid) && isClient() && logOk() && clientEditOk()) || (isStaff() && feedbackOnly());
         allow delete: if isSelf(uid);
       }
+      // Signed onboarding records: welcome packet read, health screening, and
+      // the liability waiver (with the exact text signed). Written once by the
+      // client and never changed or deleted, so they stand as a record.
+      match /agreements/{docId} {
+        function agreementOk() {
+          let a = incoming();
+          return a.keys().hasOnly(['type', 'version', 'title', 'text', 'signedName', 'email', 'userAgent',
+                                   'answers', 'details', 'clearance', 'emergencyContact', 'agreedAt'])
+            && a.type in ['packet', 'health', 'waiver']
+            && isText(a.version, 40)
+            && a.agreedAt == request.time
+            && (a.type != 'packet' || docId == 'packet-' + a.version)
+            && (a.type != 'waiver' || (docId == 'waiver-' + a.version
+                  && isText(a.signedName, 120) && a.signedName.size() >= 3
+                  && isText(a.text, 60000) && a.text.size() > 500
+                  && isText(a.title, 200)))
+            && (a.type != 'health' || (docId.matches('health-[0-9]+')
+                  && a.answers is map && a.answers.size() <= 20
+                  && a.clearance in ['not_needed', 'have', 'will_get', 'declined']
+                  && optText('details', 2000) && optText('emergencyContact', 200)));
+        }
+        allow read: if isSelf(uid) || isStaff();
+        allow create: if isSelf(uid) && role() == 'client' && agreementOk();
+        allow update, delete: if false;
+      }
+
       // Weekly check-ins: { weekly: true, date, weight, unit, bodyFatPct,
       //   measurements: { chestIn, waistIn, hipsIn, armIn, thighIn },
       //   ratings: { energy, sleepQuality, stress, hunger, digestion,

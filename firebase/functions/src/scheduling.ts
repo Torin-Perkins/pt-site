@@ -17,7 +17,7 @@ import {
   slotId,
   validateAvailability,
 } from "./lib/schedule.js";
-import { REGION } from "./config.js";
+import { REGION, WAIVER_VERSION } from "./config.js";
 import { readCredits, writeCreditChange } from "./credits.js";
 
 /** A client may have at most this many requests waiting on a trainer. */
@@ -212,6 +212,10 @@ export const requestSession = onCall({ region: REGION }, async (request) => {
   const c = requireRole(request, "client");
   const { trainerId, start, note: clientNote } = parse(RequestInput, request.data);
   await assertTrainer(trainerId);
+  const waiver = await db.doc(`${COL.users}/${c.uid}/agreements/waiver-${WAIVER_VERSION}`).get();
+  if (!waiver.exists) {
+    throw new HttpsError("failed-precondition", "Please sign the liability waiver on your Getting started page before booking a session.");
+  }
   const [clientName, trainerName] = await Promise.all([
     displayName(COL.users, c.uid),
     displayName(COL.trainers, trainerId),

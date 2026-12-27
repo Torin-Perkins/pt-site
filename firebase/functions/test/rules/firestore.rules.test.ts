@@ -364,3 +364,54 @@ describe("meal plans by the gram", () => {
     await assertFails(setDoc(doc(trainer(), "foods/f4"), { ...food, createdBy: "someone-else" }));
   });
 });
+
+describe("onboarding agreements", () => {
+  const waiver = (extra = {}) => ({
+    type: "waiver",
+    version: "2026-12-27",
+    title: "Liability Waiver",
+    text: "I assume the risks. ".repeat(40),
+    signedName: "Casey Client",
+    email: "casey@example.com",
+    agreedAt: serverTimestamp(),
+    ...extra,
+  });
+  const health = (extra = {}) => ({
+    type: "health",
+    version: "1",
+    answers: { heart: false, joints: true },
+    details: "Old knee injury",
+    clearance: "have",
+    emergencyContact: "Pat, spouse, 555-0100",
+    agreedAt: serverTimestamp(),
+    ...extra,
+  });
+
+  it("clients sign their own waiver once; nobody can change or delete it", async () => {
+    const ref = doc(client(), "users/client1/agreements/waiver-2026-12-27");
+    await assertSucceeds(setDoc(ref, waiver()));
+    await assertFails(setDoc(ref, waiver({ signedName: "Someone Else" })));
+    await assertFails(updateDoc(ref, { signedName: "Changed" }));
+    await assertFails(deleteDoc(ref));
+    await assertFails(deleteDoc(doc(admin(), "users/client1/agreements/waiver-2026-12-27")));
+    await assertSucceeds(getDoc(doc(trainer(), "users/client1/agreements/waiver-2026-12-27")));
+    await assertFails(getDoc(doc(otherClient(), "users/client1/agreements/waiver-2026-12-27")));
+  });
+
+  it("rejects signatures for someone else, without text, or with a wrong id", async () => {
+    await assertFails(setDoc(doc(otherClient(), "users/client1/agreements/waiver-2026-12-27"), waiver()));
+    await assertFails(setDoc(doc(trainer(), "users/client1/agreements/waiver-2026-12-27"), waiver()));
+    await assertFails(setDoc(doc(client(), "users/client1/agreements/waiver-2026-12-27"), waiver({ text: "short" })));
+    await assertFails(setDoc(doc(client(), "users/client1/agreements/waiver-2026-12-27"), waiver({ signedName: "" })));
+    await assertFails(setDoc(doc(client(), "users/client1/agreements/waiver-old"), waiver()));
+    await assertFails(setDoc(doc(client(), "users/client1/agreements/waiver-2026-12-27"), waiver({ agreedAt: new Date("2020-01-01") })));
+  });
+
+  it("clients add health screenings and read the welcome packet", async () => {
+    await assertSucceeds(setDoc(doc(client(), "users/client1/agreements/health-1767000000000"), health()));
+    await assertFails(setDoc(doc(client(), "users/client1/agreements/health-1767000000001"), health({ clearance: "maybe" })));
+    await assertFails(setDoc(doc(client(), "users/client1/agreements/health-abc"), health()));
+    await assertSucceeds(setDoc(doc(client(), "users/client1/agreements/packet-2026-12-27"), { type: "packet", version: "2026-12-27", agreedAt: serverTimestamp() }));
+    await assertFails(setDoc(doc(client(), "users/client1/agreements/packet-2026-12-27x"), { type: "packet", version: "2026-12-27", agreedAt: serverTimestamp() }));
+  });
+});

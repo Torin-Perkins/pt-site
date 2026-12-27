@@ -29,10 +29,12 @@ import InvoiceModal from "../../components/InvoiceModal";
 import NutritionPlanView from "../../components/NutritionPlanView";
 import AssignWorkoutModal from "../workouts/AssignWorkoutModal";
 import NutritionPlanModal, { STYLE_LABEL } from "./NutritionPlanModal";
+import { useOnboarding } from "../../lib/onboarding";
+import { HealthAnswers, SignedWaiverModal, signedStamp } from "../../components/Documents";
 import { BookModal } from "../schedule/TrainerSchedule";
 import { useCredits } from "../../lib/data";
 import { CLIENT_STATUSES, CURRENT_SUB_STATUSES, WEEKDAYS, type ClientMeta, type ClientStatus, type MembershipAssignment, type Weekday } from "../../types";
-import type { Assignment, BillingPlan, CreditEntry, Invoice, Subscription, MetricsLog, NutritionLog, NutritionPlan, Session, UserProfile, WorkoutLog } from "../../types";
+import type { Agreement, Assignment, BillingPlan, CreditEntry, Invoice, Subscription, MetricsLog, NutritionLog, NutritionPlan, Session, UserProfile, WorkoutLog } from "../../types";
 
 type Tab = "overview" | "checkins" | "progress" | "workouts" | "nutrition" | "sessions" | "billing" | "profile";
 
@@ -47,6 +49,7 @@ export default function ClientDetail() {
   const checkins = useLiveQuery<MetricsLog>(() => query(collection(db, "users", id, "metrics"), orderBy("date", "desc"), limit(200)), [id]);
   const since = useMemo(() => isoDay(addDays(new Date(), -30)), []);
   const recentWorkouts = useLiveQuery<WorkoutLog>(() => query(collection(db, "users", id, "workoutLogs"), where("date", ">=", since), orderBy("date", "desc")), [id, since]);
+  const ob = useOnboarding(id, client.data);
 
   if (client.loading) return <Loading />;
   if (client.error) return <ErrorNote>{client.error}</ErrorNote>;
@@ -58,7 +61,7 @@ export default function ClientDetail() {
   return (
     <>
       <p className="crumbs"><Link to="/clients">← Clients</Link></p>
-      <ClientHeader client={c} meta={meta.data} logs={logs} onOpenProfile={() => setParams({ tab: "profile" })} />
+      <ClientHeader client={c} meta={meta.data} logs={logs} ob={ob} onOpenProfile={() => setParams({ tab: "profile" })} />
       <ClientStats client={c} meta={meta.data} logs={logs} workouts30={recentWorkouts.data.filter((w) => w.status !== "in_progress").length} />
       <Tabs
         value={tab}
@@ -82,14 +85,14 @@ export default function ClientDetail() {
       {tab === "nutrition" && <NutritionTab clientId={id} />}
       {tab === "sessions" && <SessionsTab clientId={id} />}
       {tab === "billing" && <BillingTab clientId={id} />}
-      {tab === "profile" && <ProfileTab client={c} meta={meta.data} />}
+      {tab === "profile" && <ProfileTab client={c} meta={meta.data} ob={ob} />}
     </>
   );
 }
 
 // ------------------------------------------------------------------ header
 
-function ClientHeader({ client, meta, logs, onOpenProfile }: { client: UserProfile; meta: ClientMeta | null; logs: MetricsLog[]; onOpenProfile: () => void }) {
+function ClientHeader({ client, meta, logs, ob, onOpenProfile }: { client: UserProfile; meta: ClientMeta | null; logs: MetricsLog[]; ob: Onboarding; onOpenProfile: () => void }) {
   const status = clientStatus(client, meta);
   const start = startDateOf(client, meta);
   const week = weekNumber(start);
@@ -120,6 +123,13 @@ function ClientHeader({ client, meta, logs, onOpenProfile }: { client: UserProfi
           {client.phone && <> · <a href={`tel:${client.phone}`}>{client.phone}</a></>}
         </p>
         {meta?.tags?.length ? <ul className="chips chips-tight">{meta.tags.map((t) => <li key={t} className="chip">{t}</li>)}</ul> : null}
+        {!ob.loading && (!ob.waiver || ob.healthFlag || !ob.complete) && (
+          <ul className="hero-flags">
+            {!ob.waiver && <li className="flag-bad">{ob.oldWaiver ? "New waiver not signed" : "Waiver not signed"}</li>}
+            {ob.healthFlag && <li className="flag-warn">Health screening: review answers</li>}
+            {!ob.complete && <li>Onboarding {ob.doneCount}/{ob.steps.length}</li>}
+          </ul>
+        )}
       </div>
       <div className="client-hero-side">
         <span className={`checkin-pill checkin-${schedule.state}`}>{scheduleText}</span>
@@ -236,7 +246,7 @@ function ProgressTab({ client, meta, logs, loading }: { client: UserProfile; met
   );
 }
 
-function ProfileTab({ client, meta }: { client: UserProfile; meta: ClientMeta | null }) {
+function ProfileTab({ client, meta, ob }: { client: UserProfile; meta: ClientMeta | null; ob: Onboarding }) {
   const i = client.intake;
   const unit = i?.unit ?? "lb";
   const rows: [string, string | null | undefined][] = [
@@ -260,6 +270,7 @@ function ProfileTab({ client, meta }: { client: UserProfile; meta: ClientMeta | 
   ];
   return (
     <div className="grid-2">
+      <OnboardingCard client={client} ob={ob} />
       <CoachingSettings clientId={client.id} meta={meta} />
       <Card title="Intake questionnaire" actions={i?.completedAt ? <span className="muted small">Completed {fmtDate(i.completedAt, { month: "short", day: "numeric", year: "numeric" })}</span> : <Badge status="requested">Not completed</Badge>}>
         <dl className="details">
@@ -611,5 +622,57 @@ function MembershipTier({ clientId, subs, plans }: { clientId: string; subs: Sub
         )}
       </div>
     </div>
+  );
+}
+
+// ------------------------------------------------------------------ onboarding (coach view)
+
+type Onboarding = ReturnType<typeof useOnboarding>;
+
+function OnboardingCard({ client, ob }: { client: UserProfile; ob: Onboarding }) {
+  const [view, setView] = useState<Agreement | null>(null);
+  const waivers = ob.agreements.filter((a) => a.type === "waiver");
+  return (
+    <Card title="Onboarding & waiver" actions={ob.loading ? null : ob.complete ? <Badge status="active">Complete</Badge> : <Badge status="requested">{ob.doneCount}/{ob.steps.length} done</Badge>}>
+      {ob.loading ? (
+        <Loading />
+      ) : (
+        <div className="stack">
+          <ul className="ob-checklist">
+            {ob.steps.map((s) => (
+              <li key={s.id} className={s.done ? "is-done" : ""}>
+                <span aria-hidden="true">{s.done ? "✓" : "○"}</span> {s.label}
+                {!s.required && <span className="muted small"> (recommended)</span>}
+              </li>
+            ))}
+          </ul>
+          <div>
+            <h3 className="h-sm">Liability waiver</h3>
+            {ob.waiver ? (
+              <p>
+                Signed by <strong>{ob.waiver.signedName}</strong> on {signedStamp(ob.waiver.agreedAt)} (v{ob.waiver.version}).{" "}
+                <button type="button" className="link" onClick={() => setView(ob.waiver)}>View / print</button>
+              </p>
+            ) : (
+              <p className="error-note">
+                {ob.oldWaiver ? `Signed an older version (v${ob.oldWaiver.version}) but not the current one.` : "Not signed."} They can't book sessions until they sign it from their Getting started page.
+              </p>
+            )}
+            {waivers.length > 1 && (
+              <p className="muted small">
+                Earlier signatures: {waivers.filter((w) => w.id !== ob.waiver?.id).map((w) => (
+                  <button key={w.id} type="button" className="link" onClick={() => setView(w)}>v{w.version} ({fmtDate(w.agreedAt)})</button>
+                ))}
+              </p>
+            )}
+          </div>
+          <div>
+            <h3 className="h-sm">Health screening</h3>
+            {ob.health ? <HealthAnswers health={ob.health} /> : <p className="muted">Not completed yet.</p>}
+          </div>
+        </div>
+      )}
+      <SignedWaiverModal agreement={view} onClose={() => setView(null)} clientName={displayNameOf(client)} />
+    </Card>
   );
 }

@@ -1,4 +1,5 @@
 import { DayTargets } from "../components/NutritionPlanView";
+import { useOnboarding } from "../lib/onboarding";
 import { Link } from "react-router";
 import { collection, limit, orderBy, query, Timestamp, where } from "firebase/firestore";
 import { db } from "../firebase";
@@ -30,6 +31,7 @@ function ClientHome() {
   const name = firstName(displayNameOf(profile ?? { email: user.email }));
   const { credits } = useCredits(uid);
   const offer = useLiveDoc<MembershipAssignment>(`membershipAssignments/${uid}`);
+  const ob = useOnboarding(uid, profile);
   // Fixed at mount so the query isn't rebuilt every render.
   const now = Timestamp.now();
 
@@ -67,10 +69,20 @@ function ClientHome() {
           Your coach set you up with the <strong>{offer.data.planName}</strong> membership. <Link to="/billing">Add your card to start</Link>
         </div>
       )}
-      {!profile?.intake?.completedAt && (
-        <div className="banner">
-          Welcome! Start by filling in your <Link to="/profile">coaching questionnaire</Link> so your coach can build your plan.
-        </div>
+      {!ob.loading && !ob.complete && (
+        <section className="onboard-callout">
+          <div>
+            <h2>{ob.doneCount === 0 ? "Welcome! Let's get you set up" : "Finish getting started"}</h2>
+            <p>
+              {ob.doneCount === 0
+                ? "A few quick steps (about 10 minutes): welcome packet, health screening, waiver and coaching questionnaire."
+                : `${ob.steps.filter((s) => s.required && !s.done).length} step${ob.steps.filter((s) => s.required && !s.done).length === 1 ? "" : "s"} to go.`}{" "}
+              {!ob.waiver && "You can book sessions once the waiver is signed."}
+            </p>
+            <div className="ob-progress-bar"><span style={{ width: `${Math.round((ob.doneCount / ob.steps.length) * 100)}%` }} /></div>
+          </div>
+          <Link className="btn btn-primary" to="/onboarding">{ob.doneCount === 0 ? "Start" : "Continue"}</Link>
+        </section>
       )}
       {open.length > 0 && (
         <div className="banner">
@@ -78,7 +90,7 @@ function ClientHome() {
           <Link to="/billing">View & pay</Link>
         </div>
       )}
-      {!lastCheckin.loading && (
+      {!lastCheckin.loading && !ob.loading && ob.complete && (
         <section className={`checkin-callout checkin-${schedule.state}`}>
           <div>
             <h2>

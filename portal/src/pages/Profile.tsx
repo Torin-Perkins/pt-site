@@ -4,9 +4,12 @@ import { sendPasswordResetEmail, updateProfile } from "firebase/auth";
 import { auth, db } from "../firebase";
 import { useSignedIn } from "../auth";
 import { useLiveDoc } from "../lib/useFirestore";
-import { Button, Card, PageHeader, Select, TextArea, TextInput, useAction } from "../components/ui";
-import { num } from "../lib/format";
-import { isStaffRole, type Intake, type TrainerProfile } from "../types";
+import { Link } from "react-router";
+import { Button, Card, Loading, PageHeader, Select, TextArea, TextInput, useAction } from "../components/ui";
+import { SignedWaiverModal } from "../components/Documents";
+import { useOnboarding } from "../lib/onboarding";
+import { fmtDate, num } from "../lib/format";
+import { isStaffRole, type Agreement, type Intake, type TrainerProfile } from "../types";
 
 export default function Profile() {
   const { uid, profile, role, user } = useSignedIn();
@@ -49,6 +52,7 @@ export default function Profile() {
         </Card>
       </form>
       {role === "client" && <IntakeForm uid={uid} intake={profile?.intake} />}
+      {role === "client" && <MyDocuments />}
       {isStaffRole(role) && <CoachProfile uid={uid} />}
       <Card title="Password">
         <p className="muted">We'll email you a link to set a new password.</p>
@@ -101,7 +105,7 @@ const GOALS = ["Wedding or event prep", "Weight loss", "Bodybuilding / build mus
 const EXPERIENCE = ["New to training", "Some experience (under 1 year)", "1–3 years", "3+ years"];
 
 /** Onboarding questionnaire. Coaches see the answers on the client's profile. */
-function IntakeForm({ uid, intake }: { uid: string; intake?: Intake }) {
+export function IntakeForm({ uid, intake }: { uid: string; intake?: Intake }) {
   const [run, busy] = useAction();
   const [f, setF] = useState<Record<string, string>>({});
   useEffect(() => {
@@ -195,5 +199,42 @@ function IntakeForm({ uid, intake }: { uid: string; intake?: Intake }) {
         <Button type="submit" busy={busy}>{intake?.completedAt ? "Update answers" : "Send to my coach"}</Button>
       </Card>
     </form>
+  );
+}
+
+/** The client's signed onboarding documents. */
+function MyDocuments() {
+  const { uid, profile } = useSignedIn();
+  const ob = useOnboarding(uid, profile);
+  const [view, setView] = useState<Agreement | null>(null);
+  const waivers = ob.agreements.filter((a) => a.type === "waiver");
+  return (
+    <Card title="Your documents" actions={<Link className="link" to="/onboarding">Getting started</Link>}>
+      {ob.loading ? (
+        <Loading />
+      ) : (
+        <ul className="simple-list">
+          <li>
+            <span>Welcome packet</span>
+            <span className="muted small">{ob.packet ? `Read ${fmtDate(ob.packet.agreedAt)}` : "Not read yet"}</span>
+          </li>
+          <li>
+            <span>Health screening</span>
+            <span className="muted small">{ob.health ? `Updated ${fmtDate(ob.health.agreedAt)}` : "Not done yet"}</span>
+          </li>
+          {waivers.length === 0 && (
+            <li><span>Liability waiver</span><span className="muted small">Not signed yet</span></li>
+          )}
+          {waivers.map((w) => (
+            <li key={w.id}>
+              <span>Liability waiver <span className="muted small">v{w.version}{w.id !== ob.waiver?.id ? " (replaced)" : ""}</span></span>
+              <span className="muted small">Signed {fmtDate(w.agreedAt)}</span>
+              <Button size="sm" variant="ghost" onClick={() => setView(w)}>View</Button>
+            </li>
+          ))}
+        </ul>
+      )}
+      <SignedWaiverModal agreement={view} onClose={() => setView(null)} />
+    </Card>
   );
 }

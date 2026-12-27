@@ -384,3 +384,23 @@ export interface MembershipAssignment {
   status: "pending" | "active" | "withdrawn";
   assignedBy: string;
 }
+
+/** users/{uid}/agreements/{id}: signed onboarding records. Write-once. */
+export type AgreementType = "packet" | "health" | "waiver";
+export interface Agreement {
+  id: string;
+  type: AgreementType;
+  version: string;
+  agreedAt: Timestamp;
+  /** Waiver: the exact text signed, and the typed signature. */
+  title?: string;
+  text?: string;
+  signedName?: string;
+  email?: string | null;
+  userAgent?: string;
+  /** Health screening. */
+  answers?: Record<string, boolean>;
+  details?: string;
+  clearance?: "not_needed" | "have" | "will_get" | "declined";
+  emergencyContact?: string;
+}
