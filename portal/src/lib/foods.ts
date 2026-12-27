@@ -1,4 +1,4 @@
-import type { Meal, PlanFood } from "../types";
+import type { DayType, Macros, Meal, NutritionPlan, PlanFood } from "../types";
 
 /** Per-100 g values. Standard reference values (USDA-style), rounded. */
 export interface FoodRef {
@@ -121,4 +121,12 @@ export function findFood(list: FoodRef[], name: string): FoodRef | undefined {
   const key = name.trim().toLowerCase();
   if (!key) return undefined;
   return list.find((x) => x.name.toLowerCase() === key);
+}
+
+/** The targets and meals for one day type. Plans without a split use the same day for both. */
+export function dayOf(plan: NutritionPlan, day: DayType): { dailyCalories?: number | null; macros?: Macros; meals: Meal[] } {
+  if (day === "rest" && plan.split && plan.restDay) {
+    return { dailyCalories: plan.restDay.dailyCalories, macros: { ...plan.restDay.macros, fiberG: plan.macros?.fiberG }, meals: plan.restDay.meals ?? [] };
+  }
+  return { dailyCalories: plan.dailyCalories, macros: plan.macros, meals: plan.meals ?? [] };
 }

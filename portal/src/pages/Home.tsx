@@ -1,3 +1,4 @@
+import { DayTargets } from "../components/NutritionPlanView";
 import { Link } from "react-router";
 import { collection, limit, orderBy, query, Timestamp, where } from "firebase/firestore";
 import { db } from "../firebase";
@@ -138,7 +139,7 @@ function ClientHome() {
           ) : plan ? (
             <>
               <p className="lead-sm">{plan.title}</p>
-              <MacroRow plan={plan} />
+              <DayTargets plan={plan} />
             </>
           ) : (
             <Empty>Your coach hasn't shared a nutrition plan yet.</Empty>

@@ -782,3 +782,11 @@ div.photo { cursor: default; }
   .mp-table-view td:first-child { min-width: 0; }
   .mp-table-view td.num strong { font-size: 1rem; }
 }
+.day-switch { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 0.75rem; padding: 0.6rem 0.75rem; background: var(--tint); border-radius: 12px; }
+.day-switch .seg { align-self: center; }
+.day-tabs { align-self: flex-start; }
+.day-targets { display: grid; gap: 0.6rem; }
+.day-targets-label { margin: 0 0 0.3rem; font-size: 0.78rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: var(--text-muted); }
+.day-targets .stats { margin: 0; }
+.day-tabs, .day-switch .seg { width: fit-content; justify-self: start; }
+.day-tabs .seg-btn, .day-switch .seg-btn { text-transform: none; }

@@ -6,7 +6,7 @@ import { useLiveQuery } from "../../lib/useFirestore";
 import { isoDay, num } from "../../lib/format";
 import { BUILT_IN_FOODS, findFood, foodTotals, kcalFromMacros, mealTotals, planTotals, r0, r1, type FoodRef, type Totals } from "../../lib/foods";
 import { Button, Checkbox, Modal, TextArea, TextInput, useAction } from "../../components/ui";
-import type { FoodItem, Meal, NutritionPlan, NutritionStyle, PlanFood } from "../../types";
+import type { DayType, FoodItem, Meal, NutritionPlan, NutritionStyle, PlanFood } from "../../types";
 
 const DEFAULT_MEALS = (): Meal[] => [
   { name: "Breakfast", time: "", description: "", foods: [] },
@@ -15,6 +15,47 @@ const DEFAULT_MEALS = (): Meal[] => [
 ];
 
 export const STYLE_LABEL: Record<NutritionStyle, string> = { macros: "Macros (IIFYM)", mealPlan: "Meal plan by the gram" };
+export const DAY_LABEL: Record<DayType, string> = { training: "Training day", rest: "Rest day" };
+
+/** What changes between a training day and a rest day. */
+interface DayState {
+  calories: string;
+  protein: string;
+  carbs: string;
+  fat: string;
+  meals: Meal[];
+}
+const str = (v?: number | null) => v?.toString() ?? "";
+const dayState = (d?: { dailyCalories?: number | null; macros?: { proteinG?: number | null; carbsG?: number | null; fatG?: number | null }; meals?: Meal[] } | null, fallbackMeals = true): DayState => ({
+  calories: str(d?.dailyCalories),
+  protein: str(d?.macros?.proteinG),
+  carbs: str(d?.macros?.carbsG),
+  fat: str(d?.macros?.fatG),
+  meals: d?.meals?.length ? d.meals.map((m) => ({ ...m, foods: (m.foods ?? []).map((x) => ({ ...x })) })) : fallbackMeals ? DEFAULT_MEALS() : [],
+});
+const copyDay = (d: DayState): DayState => ({ ...d, meals: d.meals.map((m) => ({ ...m, foods: (m.foods ?? []).map((x) => ({ ...x })) })) });
+const isEmptyDay = (d: DayState) => !d.calories && !d.protein && !d.carbs && !d.fat && d.meals.every((m) => !(m.foods?.length) && !m.description?.trim());
+
+function cleanMeals(meals: Meal[], mealPlan: boolean) {
+  return meals
+    .map((m) => ({
+      name: m.name.trim(),
+      time: m.time?.trim() ?? "",
+      description: m.description?.trim() ?? "",
+      foods: mealPlan ? (m.foods ?? []).filter((x) => x.name.trim() && x.grams > 0).map((x) => ({ ...x, name: x.name.trim() })) : [],
+    }))
+    .filter((m) => m.name || m.description || m.foods.length);
+}
+
+/** Targets saved for one day: typed in (macros style) or added up from the meals (meal plan style). */
+function dayTargets(d: DayState, mealPlan: boolean) {
+  const meals = cleanMeals(d.meals, mealPlan);
+  if (mealPlan) {
+    const t = planTotals(meals);
+    return { dailyCalories: r0(t.kcal) || null, macros: { proteinG: r0(t.p) || null, carbsG: r0(t.c) || null, fatG: r0(t.f) || null }, meals };
+  }
+  return { dailyCalories: num(d.calories), macros: { proteinG: num(d.protein), carbsG: num(d.carbs), fatG: num(d.fat) }, meals };
+}
 
 export default function NutritionPlanModal({ open, onClose, clientId, plan }: { open: boolean; onClose: () => void; clientId: string; plan?: NutritionPlan | null }) {
   const { uid } = useSignedIn();
@@ -23,14 +64,12 @@ export default function NutritionPlanModal({ open, onClose, clientId, plan }: { 
   const [title, setTitle] = useState("");
   const [active, setActive] = useState(true);
   const [startDate, setStartDate] = useState(isoDay());
-  const [calories, setCalories] = useState("");
-  const [protein, setProtein] = useState("");
-  const [carbs, setCarbs] = useState("");
-  const [fat, setFat] = useState("");
+  const [split, setSplit] = useState(false);
+  const [days, setDays] = useState<Record<DayType, DayState>>({ training: dayState(null), rest: dayState(null, false) });
+  const [day, setDay] = useState<DayType>("training");
   const [fiber, setFiber] = useState("");
   const [water, setWater] = useState("");
   const [guidelines, setGuidelines] = useState("");
-  const [meals, setMeals] = useState<Meal[]>([]);
   const [supplements, setSupplements] = useState("");
 
   useEffect(() => {
@@ -40,47 +79,48 @@ export default function NutritionPlanModal({ open, onClose, clientId, plan }: { 
     setTitle(p?.title ?? "Nutrition plan");
     setActive(p?.active ?? true);
     setStartDate(p?.startDate ?? isoDay());
-    setCalories(p?.dailyCalories?.toString() ?? "");
-    setProtein(p?.macros?.proteinG?.toString() ?? "");
-    setCarbs(p?.macros?.carbsG?.toString() ?? "");
-    setFat(p?.macros?.fatG?.toString() ?? "");
-    setFiber(p?.macros?.fiberG?.toString() ?? "");
-    setWater(p?.hydrationOz?.toString() ?? "");
+    setSplit(!!p?.split);
+    setDays({ training: dayState(p), rest: dayState(p?.restDay, false) });
+    setDay("training");
+    setFiber(str(p?.macros?.fiberG));
+    setWater(str(p?.hydrationOz));
     setGuidelines(p?.guidelines ?? "");
-    setMeals(p?.meals?.length ? p.meals.map((m) => ({ ...m, foods: m.foods ?? [] })) : DEFAULT_MEALS());
     setSupplements((p?.supplements ?? []).join(", "));
   }, [open, plan]);
 
+  const key: DayType = split ? day : "training";
+  const cur = days[key];
+  const setCur = (patch: Partial<DayState>) => setDays((ds) => ({ ...ds, [key]: { ...ds[key], ...patch } }));
+  const setMeals = (fn: (m: Meal[]) => Meal[]) => setDays((ds) => ({ ...ds, [key]: { ...ds[key], meals: fn(ds[key].meals) } }));
   const setMeal = (i: number, patch: Partial<Meal>) => setMeals((ms) => ms.map((m, j) => (j === i ? { ...m, ...patch } : m)));
-  const totals = planTotals(meals);
-  const macroKcal = kcalFromMacros(num(protein), num(carbs), num(fat));
+  const totals = planTotals(cur.meals);
+  const macroKcal = kcalFromMacros(num(cur.protein), num(cur.carbs), num(cur.fat));
+
+  function turnOnSplit(on: boolean) {
+    setSplit(on);
+    // Start the rest day as a copy of the training day, ready to trim carbs.
+    if (on && isEmptyDay(days.rest)) setDays((ds) => ({ ...ds, rest: copyDay(ds.training) }));
+    setDay(on ? "rest" : "training");
+  }
 
   async function save() {
     const mealPlan = style === "mealPlan";
-    const cleanMeals = meals
-      .map((m) => ({
-        name: m.name.trim(),
-        time: m.time?.trim() ?? "",
-        description: m.description?.trim() ?? "",
-        foods: mealPlan ? (m.foods ?? []).filter((x) => x.name.trim() && x.grams > 0).map((x) => ({ ...x, name: x.name.trim() })) : [],
-      }))
-      .filter((m) => m.name || m.description || m.foods.length);
-    const t = planTotals(cleanMeals);
+    const training = dayTargets(days.training, mealPlan);
+    const rest = split ? dayTargets(days.rest, mealPlan) : null;
     const data = {
       clientId,
       trainerId: uid,
       title: title.trim() || "Nutrition plan",
       style,
+      split,
       active,
       startDate: startDate || null,
-      // For a meal plan the targets are whatever the meals add up to.
-      dailyCalories: mealPlan ? r0(t.kcal) || null : num(calories),
-      macros: mealPlan
-        ? { proteinG: r0(t.p) || null, carbsG: r0(t.c) || null, fatG: r0(t.f) || null, fiberG: num(fiber) }
-        : { proteinG: num(protein), carbsG: num(carbs), fatG: num(fat), fiberG: num(fiber) },
+      dailyCalories: training.dailyCalories,
+      macros: { ...training.macros, fiberG: num(fiber) },
+      meals: training.meals,
+      restDay: rest,
       hydrationOz: num(water),
       guidelines: guidelines.trim(),
-      meals: cleanMeals,
       supplements: supplements.split(",").map((s) => s.trim()).filter(Boolean),
       updatedAt: serverTimestamp(),
     };
@@ -92,6 +132,7 @@ export default function NutritionPlanModal({ open, onClose, clientId, plan }: { 
     if (ok) onClose();
   }
 
+  const dayLabel = split ? `${DAY_LABEL[day]}: ` : "";
   return (
     <Modal
       open={open}
@@ -100,7 +141,7 @@ export default function NutritionPlanModal({ open, onClose, clientId, plan }: { 
       title={plan ? "Edit nutrition plan" : "New nutrition plan"}
       footer={
         <>
-          {style === "mealPlan" && <span className="muted">{r0(totals.kcal)} kcal · P {r0(totals.p)} · C {r0(totals.c)} · F {r0(totals.f)}</span>}
+          {style === "mealPlan" && <span className="muted">{dayLabel}{r0(totals.kcal)} kcal · P {r0(totals.p)} · C {r0(totals.c)} · F {r0(totals.f)}</span>}
           <Button variant="ghost" onClick={onClose}>Cancel</Button>
           <Button busy={busy} onClick={save}>Save plan</Button>
         </>
@@ -120,21 +161,36 @@ export default function NutritionPlanModal({ open, onClose, clientId, plan }: { 
           <TextInput label="Start date" type="date" value={startDate} onChange={(e) => setStartDate(e.target.value)} />
         </div>
         <Checkbox label="Active (shown to the client as their current plan)" checked={active} onChange={setActive} />
+        <Checkbox label="Different plan for training days and rest days" checked={split} onChange={turnOnSplit} />
+
+        {split && (
+          <div className="day-switch">
+            <div className="seg" role="group" aria-label="Day to edit">
+              {(["training", "rest"] as DayType[]).map((d) => (
+                <button key={d} type="button" className={`seg-btn ${day === d ? "is-active" : ""}`} aria-pressed={day === d} onClick={() => setDay(d)}>{DAY_LABEL[d]}</button>
+              ))}
+            </div>
+            <Button size="sm" variant="ghost" onClick={() => setDays((ds) => ({ ...ds, [day]: copyDay(ds[day === "rest" ? "training" : "rest"]) }))}>
+              Copy from {day === "rest" ? "training day" : "rest day"}
+            </Button>
+            <span className="muted small">{day === "rest" ? "Usually fewer carbs, same protein." : "Fuel for training days."}</span>
+          </div>
+        )}
 
         {style === "macros" ? (
           <>
-            <div className="form-grid form-grid-4">
-              <TextInput label="Calories / day" type="number" min={0} value={calories} onChange={(e) => setCalories(e.target.value)} hint={macroKcal ? `Macros add up to ${macroKcal} kcal` : undefined} />
-              <TextInput label="Protein (g)" type="number" min={0} value={protein} onChange={(e) => setProtein(e.target.value)} />
-              <TextInput label="Carbs (g)" type="number" min={0} value={carbs} onChange={(e) => setCarbs(e.target.value)} />
-              <TextInput label="Fat (g)" type="number" min={0} value={fat} onChange={(e) => setFat(e.target.value)} />
+            <div className="form-grid form-grid-4" key={`m-${day}`}>
+              <TextInput label={`${dayLabel}Calories / day`} type="number" min={0} value={cur.calories} onChange={(e) => setCur({ calories: e.target.value })} hint={macroKcal ? `Macros add up to ${macroKcal} kcal` : undefined} />
+              <TextInput label="Protein (g)" type="number" min={0} value={cur.protein} onChange={(e) => setCur({ protein: e.target.value })} />
+              <TextInput label="Carbs (g)" type="number" min={0} value={cur.carbs} onChange={(e) => setCur({ carbs: e.target.value })} />
+              <TextInput label="Fat (g)" type="number" min={0} value={cur.fat} onChange={(e) => setCur({ fat: e.target.value })} />
               <TextInput label="Fiber (g)" type="number" min={0} value={fiber} onChange={(e) => setFiber(e.target.value)} />
               <TextInput label="Water (oz)" type="number" min={0} value={water} onChange={(e) => setWater(e.target.value)} />
             </div>
             <TextArea label="Guidelines" rows={5} value={guidelines} onChange={(e) => setGuidelines(e.target.value)} maxLength={8000} placeholder="Protein at every meal, 2 servings of veg at lunch and dinner…" />
             <fieldset className="fieldset">
-              <legend>Meal structure (optional)</legend>
-              {meals.map((m, i) => (
+              <legend>{dayLabel}Meal structure (optional)</legend>
+              {cur.meals.map((m, i) => (
                 <div key={i} className="form-grid form-grid-4 meal-edit">
                   <TextInput label="Meal" value={m.name} onChange={(e) => setMeal(i, { name: e.target.value })} />
                   <TextInput label="Time" value={m.time ?? ""} onChange={(e) => setMeal(i, { time: e.target.value })} placeholder="7am" />
@@ -146,7 +202,7 @@ export default function NutritionPlanModal({ open, onClose, clientId, plan }: { 
           </>
         ) : (
           <>
-            <MealPlanBuilder meals={meals} setMeals={setMeals} totals={totals} />
+            <MealPlanBuilder key={`b-${split ? day : "training"}`} meals={cur.meals} setMeals={setMeals} totals={totals} dayLabel={split ? DAY_LABEL[day] : undefined} />
             <div className="form-grid">
               <TextInput label="Fiber target (g, optional)" type="number" min={0} value={fiber} onChange={(e) => setFiber(e.target.value)} />
               <TextInput label="Water (oz)" type="number" min={0} value={water} onChange={(e) => setWater(e.target.value)} />
@@ -171,7 +227,7 @@ function useFoodList(): FoodRef[] {
   }, [mine.data]);
 }
 
-function MealPlanBuilder({ meals, setMeals, totals }: { meals: Meal[]; setMeals: (fn: (m: Meal[]) => Meal[]) => void; totals: Totals }) {
+function MealPlanBuilder({ meals, setMeals, totals, dayLabel }: { meals: Meal[]; setMeals: (fn: (m: Meal[]) => Meal[]) => void; totals: Totals; dayLabel?: string }) {
   const foods = useFoodList();
   const listId = useId();
   const [newFood, setNewFood] = useState<{ meal: number; row: number; name: string } | null>(null);
@@ -259,7 +315,7 @@ function MealPlanBuilder({ meals, setMeals, totals }: { meals: Meal[]; setMeals:
         <Button size="sm" variant="ghost" onClick={() => setNewFood({ meal: -1, row: -1, name: "" })}>Add a food to your list</Button>
       </div>
       <dl className="stats mp-day">
-        <div className="stat"><dt>Day total</dt><dd>{r0(totals.kcal)}<small>kcal</small></dd></div>
+        <div className="stat"><dt>{dayLabel ?? "Day"} total</dt><dd>{r0(totals.kcal)}<small>kcal</small></dd></div>
         <div className="stat"><dt>Protein</dt><dd>{r0(totals.p)}<small>g</small></dd></div>
         <div className="stat"><dt>Carbs</dt><dd>{r0(totals.c)}<small>g</small></dd></div>
         <div className="stat"><dt>Fat</dt><dd>{r0(totals.f)}<small>g</small></dd></div>

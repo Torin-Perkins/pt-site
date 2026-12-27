@@ -216,6 +216,8 @@ service cloud.firestore {
           && isText(incoming().title, 120)
           && incoming().active is bool
           && (!('style' in incoming()) || incoming().style in ['macros', 'mealPlan'])
+          && (!('split' in incoming()) || incoming().split is bool)
+          && (!('restDay' in incoming()) || incoming().restDay == null || incoming().restDay is map)
           && optText('guidelines', 8000)
           && stampsOk();
       }

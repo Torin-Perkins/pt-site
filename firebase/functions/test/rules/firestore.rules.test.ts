@@ -349,6 +349,9 @@ describe("meal plans by the gram", () => {
     await assertSucceeds(addDoc(collection(trainer(), "nutritionPlans"), plan()));
     await assertSucceeds(addDoc(collection(trainer(), "nutritionPlans"), plan({ style: "macros" })));
     await assertFails(addDoc(collection(trainer(), "nutritionPlans"), plan({ style: "keto" })));
+    await assertSucceeds(addDoc(collection(trainer(), "nutritionPlans"), plan({ split: true, restDay: { dailyCalories: 1500, macros: { proteinG: 140 }, meals: [] } })));
+    await assertFails(addDoc(collection(trainer(), "nutritionPlans"), plan({ split: "yes" })));
+    await assertFails(addDoc(collection(trainer(), "nutritionPlans"), plan({ split: true, restDay: "low carb" })));
   });
 
   it("coaches keep a food list; clients can't see or change it", async () => {

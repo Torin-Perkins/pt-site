@@ -1,17 +1,31 @@
 import { MacroRow } from "../pages/Home";
 import { fmtDate } from "../lib/format";
-import { foodTotals, mealTotals, planTotals, r0, r1 } from "../lib/foods";
-import type { Meal, NutritionPlan } from "../types";
+import { useState } from "react";
+import { dayOf, foodTotals, mealTotals, planTotals, r0, r1 } from "../lib/foods";
+import type { DayType, Meal, NutritionPlan } from "../types";
 
 export default function NutritionPlanView({ plan }: { plan: NutritionPlan }) {
   const mealPlan = plan.style === "mealPlan";
+  const [dayType, setDayType] = useState<DayType>("training");
+  const d = dayOf(plan, plan.split ? dayType : "training");
+  const dayPlan = { ...plan, dailyCalories: d.dailyCalories, macros: d.macros };
   return (
     <div className="stack">
       <p className="muted small">
         {mealPlan ? "Meal plan by the gram" : "Macros (IIFYM): hit these numbers with foods you choose"}
+        {plan.split && " · different training and rest days"}
         {plan.startDate && <> · started {fmtDate(plan.startDate)}</>}
       </p>
-      {mealPlan ? <MealPlanTotals plan={plan} /> : <MacroRow plan={plan} />}
+      {plan.split && (
+        <div className="seg day-tabs" role="group" aria-label="Which day">
+          {(["training", "rest"] as DayType[]).map((t) => (
+            <button key={t} type="button" className={`seg-btn ${dayType === t ? "is-active" : ""}`} aria-pressed={dayType === t} onClick={() => setDayType(t)}>
+              {t === "training" ? "Training day" : "Rest day"}
+            </button>
+          ))}
+        </div>
+      )}
+      {mealPlan ? <MealPlanTotals meals={d.meals} water={plan.hydrationOz} /> : <MacroRow plan={dayPlan} />}
       {plan.guidelines && (
         <div>
           <h3 className="h-sm">{mealPlan ? "Notes" : "Guidelines"}</h3>
@@ -20,13 +34,13 @@ export default function NutritionPlanView({ plan }: { plan: NutritionPlan }) {
       )}
       {mealPlan ? (
         <div className="mp-view">
-          {(plan.meals ?? []).map((m, i) => <MealTable key={i} meal={m} />)}
+          {d.meals.map((m, i) => <MealTable key={i} meal={m} />)}
         </div>
-      ) : plan.meals?.length ? (
+      ) : d.meals.length ? (
         <div>
           <h3 className="h-sm">Meals</h3>
           <ul className="meal-plan">
-            {plan.meals.map((m, i) => (
+            {d.meals.map((m, i) => (
               <li key={i}>
                 <div className="meal-plan-head">
                   <strong>{m.name}</strong>
@@ -45,15 +59,33 @@ export default function NutritionPlanView({ plan }: { plan: NutritionPlan }) {
   );
 }
 
-function MealPlanTotals({ plan }: { plan: NutritionPlan }) {
-  const t = planTotals(plan.meals ?? []);
+/** Training-day and rest-day targets side by side, for summaries. */
+export function DayTargets({ plan }: { plan: NutritionPlan }) {
+  if (!plan.split) return <MacroRow plan={plan} />;
+  return (
+    <div className="day-targets">
+      {(["training", "rest"] as DayType[]).map((t) => {
+        const d = dayOf(plan, t);
+        return (
+          <div key={t}>
+            <p className="day-targets-label">{t === "training" ? "Training day" : "Rest day"}</p>
+            <MacroRow plan={{ ...plan, dailyCalories: d.dailyCalories, macros: d.macros, hydrationOz: null }} />
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+function MealPlanTotals({ meals, water }: { meals: Meal[]; water?: number | null }) {
+  const t = planTotals(meals);
   return (
     <dl className="stats">
       <div className="stat"><dt>Calories</dt><dd>{r0(t.kcal)}</dd></div>
       <div className="stat"><dt>Protein</dt><dd>{r0(t.p)}<small>g</small></dd></div>
       <div className="stat"><dt>Carbs</dt><dd>{r0(t.c)}<small>g</small></dd></div>
       <div className="stat"><dt>Fat</dt><dd>{r0(t.f)}<small>g</small></dd></div>
-      {plan.hydrationOz != null && <div className="stat"><dt>Water</dt><dd>{plan.hydrationOz}<small>oz</small></dd></div>}
+      {water != null && <div className="stat"><dt>Water</dt><dd>{water}<small>oz</small></dd></div>}
     </dl>
   );
 }

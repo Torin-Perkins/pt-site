@@ -90,6 +90,14 @@ export interface Meal {
   foods?: PlanFood[];
 }
 
+/** The rest-day version of a plan whose `split` is on. The plan's own fields are the training day. */
+export interface RestDay {
+  dailyCalories?: number | null;
+  macros?: Macros;
+  meals?: Meal[];
+}
+export type DayType = "training" | "rest";
+
 /** "macros": targets the client hits however they like (IIFYM). "mealPlan": exact foods by the gram. */
 export type NutritionStyle = "macros" | "mealPlan";
 
@@ -113,6 +121,9 @@ export interface NutritionPlan {
   active: boolean;
   /** Missing on older plans, which are all macros style. */
   style?: NutritionStyle;
+  /** Separate training-day and rest-day versions. When on, the fields below are the training day and `restDay` the rest day. */
+  split?: boolean;
+  restDay?: RestDay | null;
   dailyCalories?: number | null;
   macros?: Macros;
   hydrationOz?: number | null;
