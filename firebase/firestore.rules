@@ -215,11 +215,29 @@ service cloud.firestore {
           && incoming().trainerId == request.auth.uid
           && isText(incoming().title, 120)
           && incoming().active is bool
+          && (!('style' in incoming()) || incoming().style in ['macros', 'mealPlan'])
           && optText('guidelines', 8000)
           && stampsOk();
       }
       allow read: if isStaff() || (signedIn() && resource.data.clientId == request.auth.uid);
       allow create, update: if isStaff() && planOk();
+      allow delete: if isStaff();
+    }
+
+    // Foods coaches save for building meal plans (per 100 g).
+    match /foods/{foodId} {
+      function foodOk() {
+        return incoming().keys().hasOnly(['name', 'kcal100', 'p100', 'c100', 'f100', 'createdBy', 'updatedAt'])
+          && isText(incoming().name, 80)
+          && incoming().kcal100 is number && incoming().kcal100 >= 0 && incoming().kcal100 <= 1000
+          && incoming().p100 is number && incoming().p100 >= 0 && incoming().p100 <= 100
+          && incoming().c100 is number && incoming().c100 >= 0 && incoming().c100 <= 100
+          && incoming().f100 is number && incoming().f100 >= 0 && incoming().f100 <= 100
+          && incoming().createdBy == request.auth.uid
+          && incoming().updatedAt == request.time;
+      }
+      allow read: if isStaff();
+      allow create, update: if isStaff() && foodOk();
       allow delete: if isStaff();
     }
 

@@ -23,7 +23,7 @@ export default function MyNutrition() {
 
   return (
     <>
-      <PageHeader title="Nutrition" subtitle="Your plan from your coach, and what you've logged." actions={<Button onClick={() => setLogOpen(true)}>Log meals</Button>} />
+      <PageHeader title="Nutrition" subtitle="Your plan from your coach, and what you've logged." actions={<>{active.length > 0 && <Button variant="secondary" onClick={() => window.print()}>Print plan</Button>}<Button onClick={() => setLogOpen(true)}>Log meals</Button></>} />
       {plans.error && <ErrorNote>{plans.error}</ErrorNote>}
       {plans.loading ? (
         <Loading />
@@ -36,11 +36,11 @@ export default function MyNutrition() {
           </Card>
         ))
       )}
-      <Card title="Recent meals">
+      <Card title="Recent meals" className="no-print">
         {logs.loading ? <Loading /> : <NutritionLogList clientId={uid} logs={logs.data} staff={false} />}
       </Card>
       {past.length > 0 && (
-        <Card title="Earlier plans">
+        <Card title="Earlier plans" className="no-print">
           {past.map((p) => (
             <details key={p.id} className="disclosure">
               <summary>{p.title} <span className="muted small">· updated {fmtDate(p.updatedAt)}</span></summary>

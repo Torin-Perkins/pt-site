@@ -331,3 +331,33 @@ describe("client profiles & weekly check-ins", () => {
     await assertFails(getDocs(query(collectionGroup(client(), "metrics"))));
   });
 });
+
+describe("meal plans by the gram", () => {
+  const plan = (extra = {}) => ({
+    clientId: "client1",
+    trainerId: "trainer1",
+    title: "Cut, phase 1",
+    active: true,
+    style: "mealPlan",
+    meals: [{ name: "Breakfast", foods: [{ name: "Oats, rolled, dry", grams: 60, kcal100: 379, p100: 13.2, c100: 67.7, f100: 6.5 }] }],
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+    ...extra,
+  });
+
+  it("accepts either plan style and rejects anything else", async () => {
+    await assertSucceeds(addDoc(collection(trainer(), "nutritionPlans"), plan()));
+    await assertSucceeds(addDoc(collection(trainer(), "nutritionPlans"), plan({ style: "macros" })));
+    await assertFails(addDoc(collection(trainer(), "nutritionPlans"), plan({ style: "keto" })));
+  });
+
+  it("coaches keep a food list; clients can't see or change it", async () => {
+    const food = { name: "Dave's bread", kcal100: 250, p100: 12, c100: 40, f100: 4, createdBy: "trainer1", updatedAt: serverTimestamp() };
+    await assertSucceeds(setDoc(doc(trainer(), "foods/f1"), food));
+    await assertSucceeds(getDocs(collection(admin(), "foods")));
+    await assertFails(getDocs(collection(client(), "foods")));
+    await assertFails(setDoc(doc(client(), "foods/f2"), { ...food, createdBy: "client1" }));
+    await assertFails(setDoc(doc(trainer(), "foods/f3"), { ...food, p100: 150 }));
+    await assertFails(setDoc(doc(trainer(), "foods/f4"), { ...food, createdBy: "someone-else" }));
+  });
+});

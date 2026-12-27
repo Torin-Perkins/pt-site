@@ -28,7 +28,7 @@ import { InvoiceTable } from "../../components/Invoices";
 import InvoiceModal from "../../components/InvoiceModal";
 import NutritionPlanView from "../../components/NutritionPlanView";
 import AssignWorkoutModal from "../workouts/AssignWorkoutModal";
-import NutritionPlanModal from "./NutritionPlanModal";
+import NutritionPlanModal, { STYLE_LABEL } from "./NutritionPlanModal";
 import { BookModal } from "../schedule/TrainerSchedule";
 import { useCredits } from "../../lib/data";
 import { CLIENT_STATUSES, CURRENT_SUB_STATUSES, WEEKDAYS, type ClientMeta, type ClientStatus, type MembershipAssignment, type Weekday } from "../../types";
@@ -372,6 +372,7 @@ function NutritionTab({ clientId }: { clientId: string }) {
   return (
     <>
       <Card title="Nutrition plans" actions={<Button size="sm" onClick={() => setEditing(null)}>New plan</Button>}>
+        <p className="muted small">Choose <strong>Macros (IIFYM)</strong> for daily targets, or <strong>Meal plan by the gram</strong> to spell out every food.</p>
         {plans.loading ? (
           <Loading />
         ) : plans.data.length === 0 ? (
@@ -381,7 +382,7 @@ function NutritionTab({ clientId }: { clientId: string }) {
             <details key={p.id} className="disclosure" open={p.active}>
               <summary>
                 {p.title} <Badge status={p.active ? "active" : "canceled"}>{p.active ? "active" : "inactive"}</Badge>
-                <span className="muted small"> · updated {fmtDate(p.updatedAt)}</span>
+                <span className="muted small"> · {STYLE_LABEL[p.style ?? "macros"]} · updated {fmtDate(p.updatedAt)}</span>
               </summary>
               <NutritionPlanView plan={p} />
               <Button size="sm" variant="secondary" onClick={() => setEditing(p)}>Edit plan</Button>

@@ -71,10 +71,38 @@ export interface Macros {
   fiberG?: number | null;
 }
 
+/** One food in a by-the-gram meal plan. Macros are stored per 100 g so the plan keeps its numbers even if the food list changes. */
+export interface PlanFood {
+  name: string;
+  grams: number;
+  kcal100: number;
+  p100: number;
+  c100: number;
+  f100: number;
+}
+
 export interface Meal {
   name: string;
   time?: string;
+  /** Macros style: meal ideas. Meal plan style: notes for the meal. */
   description?: string;
+  /** Meal plan style only. */
+  foods?: PlanFood[];
+}
+
+/** "macros": targets the client hits however they like (IIFYM). "mealPlan": exact foods by the gram. */
+export type NutritionStyle = "macros" | "mealPlan";
+
+/** A coach's saved food (per 100 g). */
+export interface FoodItem {
+  id: string;
+  name: string;
+  kcal100: number;
+  p100: number;
+  c100: number;
+  f100: number;
+  createdBy?: string;
+  updatedAt?: Timestamp;
 }
 
 export interface NutritionPlan {
@@ -83,6 +111,8 @@ export interface NutritionPlan {
   trainerId: string;
   title: string;
   active: boolean;
+  /** Missing on older plans, which are all macros style. */
+  style?: NutritionStyle;
   dailyCalories?: number | null;
   macros?: Macros;
   hydrationOz?: number | null;
