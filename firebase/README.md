@@ -40,10 +40,11 @@ everyone. If that changes, scope reads in `firestore.rules` to a
 
 | Path | Written by | Contents |
 | --- | --- | --- |
-| `users/{uid}` | functions; client edits own profile fields | email, displayName, role, phone, goals, emergencyContact, timezone |
+| `users/{uid}` | functions; client edits own profile fields | email, displayName, role, phone, goals, emergencyContact, timezone; `managed: true` for a client a coach added who has no login yet, `invite` (latest portal invite) |
 | `users/{uid}/workoutLogs/{id}` | client, or a coach during a session (trainers may add `trainerComment` to any) | date, workoutId, exercises & sets, rpe, notes; coach-logged entries also have `loggedBy`, `loggedByName`, `sessionId`, `status: in_progress \| completed` and can't be edited or deleted by the client |
 | `users/{uid}/nutritionLogs/{id}` | client (+ trainer feedback) | date, meals, totals, water, notes |
-| `users/{uid}/metrics/{id}` | client (+ trainer feedback) | date, weight, measurements, sleep, energy, mood, symptoms |
+| `users/{uid}/metrics/{id}` | client, or a coach entering it for them (+ trainer feedback) | date, weight, measurements, ratings, photos, notes; coach-entered check-ins also have `enteredBy`, `enteredByName` and can't be edited or deleted by the client |
+| `users/{uid}/agreements/{id}` | client, once (a coach can record a paper waiver) | welcome packet read, health screening, signed liability waiver with the exact text; paper waivers have `method: "paper"`, `signedOn`, `recordedBy`. Never edited or deleted |
 | `clientNotes/{clientId}` | staff only | private trainer notes |
 | `trainers/{uid}` | functions; trainer edits own bio | public coach directory |
 | `workouts/{id}` | staff | title, exercises, level, published… — clients see every `published: true` workout |
@@ -58,6 +59,7 @@ everyone. If that changes, scope reads in `firestore.rules` to a
 | `creditLedger/{id}` | functions | every change to a client's session credits (payment, booking, refund, manual adjustment) |
 | `invoices/{id}`, `subscriptions/{id}`, `purchases/{id}` | functions / Stripe webhook | read-only mirrors of Stripe |
 | `billingPlans/{id}` | admin | `{ name, description, priceDisplay, stripeProductId, mode: "payment" \| "subscription", sessionCredits, active }` — checkout charges the product's current default price; older plans may have a fixed `stripePriceId` instead |
+| `invites/{sha256 of token}` | createClient / inviteClient | uid, email, expiresAt (14 days), usedAt. Only the hash is stored; not readable from the app |
 | `mailLog/{sessionId}_{kind}` | email trigger | record of each session email (who, subject, sent/failed); not readable from the app |
 
 The field lists for each collection are documented in `firestore.rules`.
@@ -71,6 +73,9 @@ except the auth triggers and the Stripe webhook.
 | --- | --- | --- |
 | `ensureProfile` | anyone signed in | Call after sign-up/sign-in: creates the profile, assigns `client` if no role yet. If it returns `refreshToken: true`, call `user.getIdToken(true)`. |
 | `setUserRole` `{ email \| uid, role }` | admin | Change someone's role |
+| `createClient` `{ name, email?, phone?, sendInvite? }` | trainer | Add a client by hand. Without an email it's a basic client the coach manages (no login). With `sendInvite`, also emails a portal invite; returns the link |
+| `inviteClient` `{ clientId, email? }` | trainer | Email (or re-send) a portal invite to a client without a login. Returns the link so the coach can text it too |
+| `getInvite` / `acceptInvite` `{ token, password? }` | anyone with the link | The invite page: shows who it's for, then sets the client's password |
 | `setAvailability` `{ timezone, weekly, blackoutDates, minNoticeHours, maxDaysAhead, cancellationWindowHours, acceptingRequests, slotStepMinutes }` | trainer | Publish hours, e.g. `weekly: { mon: [{ start: "06:00", end: "12:00" }] }` |
 | `getOpenSlots` `{ trainerId, from, to }` | anyone signed in | Open 1-hour start times (≤ 31 days per call) |
 | `requestSession` `{ trainerId, start, note }` | client | Request a 1-hour block → `requested` |

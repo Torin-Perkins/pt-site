@@ -1,5 +1,6 @@
-import { fmtDateTime, toDate } from "../lib/format";
-import { CLEARANCE_LABEL, HEALTH_QUESTIONS, type DocSection } from "../content/onboarding";
+import { fmtDate, fmtDateTime, toDate } from "../lib/format";
+import { esc, printPage } from "../lib/exporting";
+import { CLEARANCE_LABEL, HEALTH_QUESTIONS, WAIVER, WAIVER_TITLE, WAIVER_VERSION, docToText, type DocSection } from "../content/onboarding";
 import { Button, Modal } from "./ui";
 import type { Agreement } from "../types";
 
@@ -47,12 +48,9 @@ export function SignedWaiverModal({ agreement, onClose, clientName }: { agreemen
 export function SignatureBlock({ agreement, clientName }: { agreement: Agreement; clientName?: string }) {
   return (
     <dl className="signature-block">
-      <div><dt>Signed by</dt><dd className="signature-name">{agreement.signedName}</dd></div>
-      {clientName && clientName !== agreement.signedName && <div><dt>Account</dt><dd>{clientName}</dd></div>}
-      {agreement.email && <div><dt>Email</dt><dd>{agreement.email}</dd></div>}
-      <div><dt>Date</dt><dd>{signedStamp(agreement.agreedAt)}</dd></div>
-      <div><dt>Version</dt><dd>{agreement.version}</dd></div>
-      <div><dt>Method</dt><dd>Typed electronic signature in the Toro Fitness client portal</dd></div>
+      {signatureRows(agreement, clientName).filter(([, v]) => v).map(([k, v]) => (
+        <div key={k}><dt>{k}</dt><dd className={k === "Signed by" && agreement.method !== "paper" ? "signature-name" : undefined}>{v}</dd></div>
+      ))}
     </dl>
   );
 }
@@ -77,37 +75,39 @@ export function HealthAnswers({ health }: { health: Agreement }) {
   );
 }
 
-const esc = (v: string) => v.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
-
-/** Opens the signed waiver as a plain page and prints it (or saves as PDF). */
-export function printWaiver(a: Agreement, clientName?: string) {
-  const w = window.open("", "_blank", "width=820,height=1000");
-  if (!w) {
-    window.alert("Allow pop-ups for this site to print the waiver.");
-    return;
-  }
-  const rows: [string, string | null | undefined][] = [
+/** Signature details for a waiver, as label/value rows. */
+function signatureRows(a: Agreement, clientName?: string): [string, string | null | undefined][] {
+  const paper = a.method === "paper";
+  return [
     ["Signed by", a.signedName],
     ["Account", clientName && clientName !== a.signedName ? clientName : null],
     ["Email", a.email],
-    ["Date", signedStamp(a.agreedAt)],
+    ["Date", paper ? fmtDate(a.signedOn, { month: "long", day: "numeric", year: "numeric" }) : signedStamp(a.agreedAt)],
     ["Version", a.version],
-    ["Method", "Typed electronic signature in the Toro Fitness client portal"],
+    ["Method", paper ? `Signed on paper. Recorded in the portal by ${a.recordedByName || "the coach"} on ${signedStamp(a.agreedAt)}` : "Typed electronic signature in the Toro Fitness client portal"],
   ];
-  w.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>${esc(a.title ?? "Signed waiver")} - ${esc(a.signedName ?? "")}</title>
-<style>
-  body { font: 11pt/1.5 Georgia, "Times New Roman", serif; color: #111; max-width: 7in; margin: 0.6in auto; padding: 0 0.3in; }
-  pre { white-space: pre-wrap; font: inherit; margin: 0 0 24pt; }
-  table { border-top: 2px solid #111; width: 100%; border-collapse: collapse; padding-top: 8pt; }
-  th { text-align: left; width: 1.4in; font: bold 9pt/1.4 Arial, sans-serif; text-transform: uppercase; letter-spacing: 0.05em; color: #444; padding: 6pt 0; vertical-align: top; }
-  td { padding: 6pt 0; }
-  .sig { font: 22pt "Brush Script MT", "Segoe Script", cursive; }
-  @page { margin: 0.5in; }
-</style></head><body>
-<pre>${esc(a.text ?? "")}</pre>
-<table>${rows.filter(([, v]) => v).map(([k, v]) => `<tr><th>${esc(k)}</th><td${k === "Signed by" ? ' class="sig"' : ""}>${esc(String(v))}</td></tr>`).join("")}</table>
-</body></html>`);
-  w.document.close();
-  w.focus();
-  setTimeout(() => w.print(), 250);
+}
+
+/** Opens the signed waiver as a plain page and prints it (or saves as PDF). */
+export function printWaiver(a: Agreement, clientName?: string) {
+  const rows = signatureRows(a, clientName).filter(([, v]) => v);
+  printPage(
+    `${a.title ?? "Signed waiver"} - ${a.signedName ?? ""}`,
+    `<pre>${esc(a.text ?? "")}</pre>
+<table class="sig-table">${rows.map(([k, v]) => `<tr><th>${esc(k)}</th><td${k === "Signed by" && a.method !== "paper" ? ' class="sig"' : ""}>${esc(v)}</td></tr>`).join("")}</table>`,
+  );
+}
+
+/** A blank copy of the current waiver with lines to sign by hand. */
+export function printBlankWaiver(clientName?: string) {
+  printPage(
+    WAIVER_TITLE,
+    `<pre>${esc(docToText(WAIVER_TITLE, WAIVER))}</pre>
+<table class="sig-table">
+  <tr><th>Client name (print)</th><td class="line">${esc(clientName ?? "")}</td></tr>
+  <tr><th>Signature</th><td class="line"></td></tr>
+  <tr><th>Date</th><td class="line"></td></tr>
+  <tr><th>Version</th><td>${esc(WAIVER_VERSION)}</td></tr>
+</table>`,
+  );
 }

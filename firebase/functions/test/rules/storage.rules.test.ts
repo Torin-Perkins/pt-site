@@ -19,10 +19,11 @@ afterAll(() => env.cleanup());
 describe("progress photos", () => {
   const path = "progress/client1/c1/front-1.jpg";
 
-  it("only the client uploads their own photos, images only", async () => {
+  it("the client and coaches upload photos, images only", async () => {
     await assertSucceeds(uploadBytes(ref(as("client1", "client"), path), jpeg, { contentType: "image/jpeg" }));
     await assertFails(uploadBytes(ref(as("client2", "client"), "progress/client1/c1/x.jpg"), jpeg, { contentType: "image/jpeg" }));
-    await assertFails(uploadBytes(ref(as("trainer1", "trainer"), "progress/client1/c1/y.jpg"), jpeg, { contentType: "image/jpeg" }));
+    await assertSucceeds(uploadBytes(ref(as("trainer1", "trainer"), "progress/client1/c1/y.jpg"), jpeg, { contentType: "image/jpeg" }));
+    await assertFails(uploadBytes(ref(as("trainer1", "trainer"), "progress/client1/c1/y.txt"), new Uint8Array([65]), { contentType: "text/plain" }));
     await assertFails(uploadBytes(ref(as("client1", "client"), "progress/client1/c1/notes.txt"), new Uint8Array([65]), { contentType: "text/plain" }));
   });
 
@@ -34,9 +35,10 @@ describe("progress photos", () => {
     await assertFails(getBytes(ref(env.unauthenticatedContext().storage(), path)));
   });
 
-  it("nothing outside progress/ is open, and only the owner deletes", async () => {
+  it("nothing outside progress/ is open; the client and coaches delete", async () => {
     await assertFails(uploadBytes(ref(as("client1", "client"), "public/x.jpg"), jpeg, { contentType: "image/jpeg" }));
-    await assertFails(deleteObject(ref(as("trainer1", "trainer"), path)));
+    await assertFails(deleteObject(ref(as("client2", "client"), path)));
+    await assertSucceeds(deleteObject(ref(as("trainer1", "trainer"), "progress/client1/c1/y.jpg")));
     await assertSucceeds(deleteObject(ref(as("client1", "client"), path)));
   });
 });

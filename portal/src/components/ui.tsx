@@ -315,3 +315,13 @@ export function Avatar({ name }: { name: string }) {
   const text = ((parts[0]?.[0] ?? "?") + (parts[1]?.[0] ?? "")).toUpperCase();
   return <span className="avatar" aria-hidden="true">{text}</span>;
 }
+
+/** "Print / PDF" and "Spreadsheet" export buttons. */
+export function ExportButtons({ onPrint, onCsv, busy }: { onPrint: () => void; onCsv: () => void; busy?: boolean }) {
+  return (
+    <span className="export-buttons" role="group" aria-label="Export">
+      <Button size="sm" variant="ghost" busy={busy} onClick={onPrint} title="Print, or choose Save as PDF in the print dialog">Print / PDF</Button>
+      <Button size="sm" variant="ghost" disabled={busy} onClick={onCsv} title="Download a CSV file for Excel, Numbers or Google Sheets">Spreadsheet</Button>
+    </span>
+  );
+}

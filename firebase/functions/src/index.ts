@@ -31,3 +31,4 @@ export {
 } from "./billing.js";
 export { onSessionWritten } from "./notifications.js";
 export { adjustCredits } from "./credits.js";
+export { createClient, inviteClient, getInvite, acceptInvite } from "./clients.js";

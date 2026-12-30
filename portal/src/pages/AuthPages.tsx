@@ -1,9 +1,10 @@
-import { useState, type FormEvent, type ReactNode } from "react";
-import { Link, Navigate, useLocation, useNavigate } from "react-router";
+import { useEffect, useState, type FormEvent, type ReactNode } from "react";
+import { Link, Navigate, useLocation, useNavigate, useParams } from "react-router";
 import {
   createUserWithEmailAndPassword,
   sendPasswordResetEmail,
   signInWithEmailAndPassword,
+  signOut,
   updateProfile,
 } from "firebase/auth";
 import { auth, call, errorMessage } from "../firebase";
@@ -163,6 +164,81 @@ export function ResetPassword() {
       <p className="auth-links">
         <Link to="/signin">Back to sign in</Link>
       </p>
+    </AuthShell>
+  );
+}
+
+type InviteInfo =
+  | { status: "ok"; email: string; name: string }
+  | { status: "used"; email: string }
+  | { status: "invalid" | "replaced" | "expired" };
+
+/** /invite/:token — a client a coach invited chooses their password. */
+export function AcceptInvite() {
+  const { token = "" } = useParams();
+  const { user } = useAuth();
+  const navigate = useNavigate();
+  const [info, setInfo] = useState<InviteInfo | null>(null);
+  const [password, setPassword] = useState("");
+  const [confirm, setConfirm] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    call<InviteInfo>("getInvite", { token })
+      .then(setInfo)
+      .catch((err) => setError(errorMessage(err)));
+  }, [token]);
+
+  async function submit(e: FormEvent) {
+    e.preventDefault();
+    if (password !== confirm) {
+      setError("The passwords don't match.");
+      return;
+    }
+    setBusy(true);
+    setError(null);
+    try {
+      if (user) await signOut(auth);
+      const { email } = await call<{ email: string }>("acceptInvite", { token, password });
+      await signInWithEmailAndPassword(auth, email, password);
+      navigate("/onboarding", { replace: true });
+    } catch (err) {
+      setError(errorMessage(err));
+      setBusy(false);
+    }
+  }
+
+  if (!info && !error) {
+    return <AuthShell title="Opening your invite…"><p className="muted">One moment.</p></AuthShell>;
+  }
+  if (!info || info.status !== "ok") {
+    const why =
+      info?.status === "used"
+        ? <>You've already set up your account. Sign in with <strong>{info.email}</strong> and the password you chose.</>
+        : info?.status === "expired"
+          ? "This invite has expired. Ask your coach to send you a new one."
+          : info?.status === "replaced"
+            ? "Your coach sent a newer invite. Please use the link in the most recent email."
+            : error ?? "This invite link isn't valid. Check you copied the whole link, or ask your coach for a new one.";
+    return (
+      <AuthShell title={info?.status === "used" ? "You're all set" : "Invite link not working"}>
+        <p>{why}</p>
+        <p className="auth-links"><Link to="/signin">Go to sign in</Link><Link to="/reset">Forgot password?</Link></p>
+      </AuthShell>
+    );
+  }
+
+  const first = info.name.split(" ")[0];
+  return (
+    <AuthShell title={first ? `Welcome, ${first}!` : "Welcome!"} intro="Your coach has set up your Toro Fitness client portal. Choose a password to finish creating your account.">
+      <form onSubmit={submit} className="stack">
+        <TextInput label="Email" type="email" value={info.email} readOnly autoComplete="username" hint="You'll sign in with this email." />
+        <TextInput label="Choose a password" type="password" autoComplete="new-password" minLength={8} required hint="At least 8 characters." value={password} onChange={(e) => setPassword(e.target.value)} />
+        <TextInput label="Type it again" type="password" autoComplete="new-password" minLength={8} required value={confirm} onChange={(e) => setConfirm(e.target.value)} />
+        {error && <ErrorNote>{error}</ErrorNote>}
+        <Button type="submit" busy={busy} className="btn-block">Create my account</Button>
+      </form>
     </AuthShell>
   );
 }

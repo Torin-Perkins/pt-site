@@ -861,3 +861,14 @@ div.photo { cursor: default; }
 @media print {
   .doc-scroll { max-height: none; overflow: visible; border: 0; padding: 0; }
 }
+
+/* ------------------------------------------------------------ add client, invites, exports */
+.btn-row { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; margin-top: 0.5rem; }
+.export-buttons { display: inline-flex; gap: 0.35rem; flex-wrap: wrap; }
+.card-head .export-buttons + .btn, .card-head .export-buttons + .link { margin-left: 0.35rem; }
+.invite-link { display: grid; gap: 0.5rem; }
+.invite-link p { margin: 0; }
+.invite-link-row { display: flex; gap: 0.5rem; align-items: center; }
+.invite-link-row input { flex: 1; min-width: 0; font-size: 0.85rem; padding: 0.55rem 0.7rem; border: 1px solid var(--line-strong); border-radius: 10px; background: var(--tint); }
+.invite-form { display: flex; gap: 0.6rem; align-items: flex-end; flex-wrap: wrap; }
+.invite-form .field { flex: 1; min-width: 220px; margin: 0; }

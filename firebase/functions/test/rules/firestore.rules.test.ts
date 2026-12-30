@@ -414,4 +414,37 @@ describe("onboarding agreements", () => {
     await assertSucceeds(setDoc(doc(client(), "users/client1/agreements/packet-2026-12-27"), { type: "packet", version: "2026-12-27", agreedAt: serverTimestamp() }));
     await assertFails(setDoc(doc(client(), "users/client1/agreements/packet-2026-12-27x"), { type: "packet", version: "2026-12-27", agreedAt: serverTimestamp() }));
   });
+
+  it("coaches record paper waivers, and only as paper", async () => {
+    const paper = (extra = {}) => waiver({ method: "paper", signedOn: "2026-12-29", recordedBy: "trainer1", recordedByName: "Coach T", email: null, ...extra });
+    await assertFails(setDoc(doc(trainer(), "users/client2/agreements/waiver-2026-12-27"), paper({ recordedBy: "someone" })));
+    await assertFails(setDoc(doc(trainer(), "users/client2/agreements/waiver-2026-12-27"), paper({ method: "online" })));
+    await assertFails(setDoc(doc(trainer(), "users/client2/agreements/waiver-2026-12-27"), paper({ signedOn: "yesterday" })));
+    await assertFails(setDoc(doc(trainer(), "users/client2/agreements/health-1767000000000"), { ...health(), method: "paper", recordedBy: "trainer1", signedOn: "2026-12-29" }));
+    await assertSucceeds(setDoc(doc(trainer(), "users/client2/agreements/waiver-2026-12-27"), paper()));
+    await assertFails(updateDoc(doc(trainer(), "users/client2/agreements/waiver-2026-12-27"), { signedName: "x" }));
+    // Clients can't pass off an online signature as a coach-recorded one.
+    await assertFails(setDoc(doc(client(), "users/client1/agreements/waiver-2026-12-28"), waiver({ version: "2026-12-28", method: "paper", recordedBy: "client1", signedOn: "2026-12-29" })));
+  });
+});
+
+describe("check-ins entered by a coach", () => {
+  const entry = (extra = {}) => ({ weekly: true, date: "2026-12-28", weight: 180, unit: "lb", enteredBy: "trainer1", enteredByName: "Coach T", createdAt: serverTimestamp(), updatedAt: serverTimestamp(), ...extra });
+
+  it("coaches enter, edit and delete their own entries; the client can't change them", async () => {
+    const ref = (db: ReturnType<typeof client>) => doc(db, "users/client1/metrics/coach1");
+    await assertFails(setDoc(ref(trainer()), entry({ enteredBy: "someone-else" })));
+    await assertSucceeds(setDoc(ref(trainer()), entry({ reviewedBy: "trainer1", reviewedAt: serverTimestamp(), trainerComment: "Nice week" })));
+    await assertSucceeds(getDoc(ref(client())));
+    await assertSucceeds(updateDoc(ref(trainer()), { weight: 179, updatedAt: serverTimestamp() }));
+    await assertFails(updateDoc(ref(trainer()), { enteredBy: "trainer2", updatedAt: serverTimestamp() }));
+    await assertFails(updateDoc(ref(client()), { weight: 150, updatedAt: serverTimestamp() }));
+    await assertFails(deleteDoc(ref(client())));
+    await assertSucceeds(deleteDoc(ref(trainer())));
+  });
+
+  it("clients can't mark their own check-ins as coach-entered", async () => {
+    await assertFails(setDoc(doc(client(), "users/client1/metrics/fake"), entry({ enteredBy: "client1" })));
+    await assertSucceeds(setDoc(doc(client(), "users/client1/metrics/real"), (({ enteredBy, enteredByName, ...rest }) => rest)(entry())));
+  });
 });

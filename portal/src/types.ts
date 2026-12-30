@@ -17,6 +17,11 @@ export interface UserProfile {
   claimsUpdatedAt?: Timestamp;
   createdAt?: Timestamp;
   deleted?: boolean;
+  /** Added by a coach and has no portal login yet (until they accept an invite). */
+  managed?: boolean;
+  addedBy?: string;
+  /** Latest portal invite. */
+  invite?: { email?: string; sentAt?: Timestamp; expiresAt?: Timestamp; acceptedAt?: Timestamp | null };
 }
 
 export interface TrainerProfile {
@@ -230,6 +235,9 @@ export interface MetricsLog extends LogBase {
   questions?: string;
   /** Storage paths of progress photos. */
   photos?: Partial<Record<Pose, string>>;
+  /** Set when a coach entered the check-in for the client. */
+  enteredBy?: string;
+  enteredByName?: string;
   energy?: number | null;
   mood?: number | null;
   symptoms?: string[];
@@ -403,4 +411,9 @@ export interface Agreement {
   details?: string;
   clearance?: "not_needed" | "have" | "will_get" | "declined";
   emergencyContact?: string;
+  /** A paper waiver a coach recorded: the date it was signed and who recorded it. */
+  method?: "paper";
+  signedOn?: string;
+  recordedBy?: string;
+  recordedByName?: string;
 }

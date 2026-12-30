@@ -115,7 +115,8 @@ service cloud.firestore {
         function agreementOk() {
           let a = incoming();
           return a.keys().hasOnly(['type', 'version', 'title', 'text', 'signedName', 'email', 'userAgent',
-                                   'answers', 'details', 'clearance', 'emergencyContact', 'agreedAt'])
+                                   'answers', 'details', 'clearance', 'emergencyContact', 'agreedAt',
+                                   'method', 'signedOn', 'recordedBy', 'recordedByName'])
             && a.type in ['packet', 'health', 'waiver']
             && isText(a.version, 40)
             && a.agreedAt == request.time
@@ -130,7 +131,16 @@ service cloud.firestore {
                   && optText('details', 2000) && optText('emergencyContact', 200)));
         }
         allow read: if isSelf(uid) || isStaff();
-        allow create: if isSelf(uid) && role() == 'client' && agreementOk();
+        // A coach can record a waiver the client signed on paper (for clients
+        // without a portal login): { method: 'paper', signedOn, recordedBy }.
+        function paperWaiverOk() {
+          let a = incoming();
+          return a.type == 'waiver' && a.method == 'paper' && isDateString(a.signedOn)
+            && a.recordedBy == request.auth.uid && isText(a.get('recordedByName', ''), 80);
+        }
+        allow create: if (isSelf(uid) && role() == 'client' && agreementOk()
+                           && !incoming().keys().hasAny(['method', 'signedOn', 'recordedBy', 'recordedByName']))
+          || (isStaff() && !isSelf(uid) && agreementOk() && paperWaiverOk());
         allow update, delete: if false;
       }
 
@@ -140,11 +150,24 @@ service cloud.firestore {
       //   trainingAdherence, nutritionAdherence } (1-10), sleepHours, stepsAvg,
       //   wins, struggles, questions, photos: { front, side, back } (Storage
       //   paths under progress/{uid}/), notes }
+      // A coach can enter a check-in for a client (in person, by phone, or for
+      // a client without a login): then also enteredBy, enteredByName. The
+      // client can't edit or delete those.
       match /metrics/{logId} {
+        function enteredByCoach() { return resource.data.get('enteredBy', null) != null; }
+        function noEntryFields() { return !incoming().keys().hasAny(['enteredBy', 'enteredByName']); }
+        function coachEntryOk() {
+          return logOk()
+            && (resource == null ? incoming().enteredBy == request.auth.uid : incoming().enteredBy == resource.data.enteredBy)
+            && isText(incoming().get('enteredByName', ''), 80);
+        }
         allow read: if isSelf(uid) || isStaff();
-        allow create: if isSelf(uid) && isClient() && logOk() && clientEditOk();
-        allow update: if (isSelf(uid) && isClient() && logOk() && clientEditOk()) || (isStaff() && feedbackOnly());
-        allow delete: if isSelf(uid);
+        allow create: if (isSelf(uid) && isClient() && logOk() && clientEditOk() && noEntryFields())
+          || (isStaff() && !isSelf(uid) && coachEntryOk());
+        allow update: if (isSelf(uid) && isClient() && !enteredByCoach() && logOk() && clientEditOk() && noEntryFields())
+          || (isStaff() && enteredByCoach() && coachEntryOk())
+          || (isStaff() && feedbackOnly());
+        allow delete: if (isSelf(uid) && !enteredByCoach()) || (isStaff() && enteredByCoach());
       }
     }
 

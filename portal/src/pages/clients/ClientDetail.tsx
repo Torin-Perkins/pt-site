@@ -18,7 +18,7 @@ import {
   startDateOf,
   weekNumber,
 } from "../../lib/checkins";
-import { Avatar, Badge, Button, Card, Empty, ErrorNote, Loading, Select, Tabs, TextArea, TextInput, useAction } from "../../components/ui";
+import { Avatar, Badge, Button, Card, Empty, ErrorNote, ExportButtons, Loading, Modal, Select, Tabs, TextArea, TextInput, useAction } from "../../components/ui";
 import { NutritionLogList, WorkoutLogList } from "../../components/Logs";
 import { CheckinCard, CheckinList, PhotoCompare } from "../../components/Checkins";
 import { ProgressCharts } from "../../components/Progress";
@@ -30,7 +30,10 @@ import NutritionPlanView from "../../components/NutritionPlanView";
 import AssignWorkoutModal from "../workouts/AssignWorkoutModal";
 import NutritionPlanModal, { STYLE_LABEL } from "./NutritionPlanModal";
 import { useOnboarding } from "../../lib/onboarding";
-import { HealthAnswers, SignedWaiverModal, signedStamp } from "../../components/Documents";
+import { HealthAnswers, SignedWaiverModal, printBlankWaiver, signedStamp } from "../../components/Documents";
+import { PortalAccessCard } from "../../components/ClientAccess";
+import { downloadNutritionCsv, exportProgram, printNutritionPlan } from "../../lib/planExports";
+import { WAIVER, WAIVER_TITLE, WAIVER_VERSION, docToText } from "../../content/onboarding";
 import { BookModal } from "../schedule/TrainerSchedule";
 import { useCredits } from "../../lib/data";
 import { CLIENT_STATUSES, CURRENT_SUB_STATUSES, WEEKDAYS, type ClientMeta, type ClientStatus, type MembershipAssignment, type Weekday } from "../../types";
@@ -79,10 +82,14 @@ export default function ClientDetail() {
       />
       {checkins.error && <ErrorNote>{checkins.error}</ErrorNote>}
       {tab === "overview" && <Overview client={c} meta={meta.data} logs={logs} loading={checkins.loading} onTab={(t) => setParams({ tab: t })} />}
-      {tab === "checkins" && <Card title="Weekly check-ins">{checkins.loading ? <Loading /> : <CheckinList clientId={id} logs={logs} staff empty="No check-ins yet. Clients send one each week from their portal." />}</Card>}
+      {tab === "checkins" && (
+        <Card title="Weekly check-ins" actions={<Link className="btn btn-primary btn-sm" to={`/clients/${id}/checkin`}>Enter a check-in</Link>}>
+          {checkins.loading ? <Loading /> : <CheckinList clientId={id} logs={logs} staff empty={c.managed ? "No check-ins yet. Use \"Enter a check-in\" to record their weigh-ins, measurements and photos." : "No check-ins yet. Clients send one each week from their portal, or you can enter one for them."} />}
+        </Card>
+      )}
       {tab === "progress" && <ProgressTab meta={meta.data} client={c} logs={logs} loading={checkins.loading} />}
-      {tab === "workouts" && <WorkoutsTab clientId={id} />}
-      {tab === "nutrition" && <NutritionTab clientId={id} />}
+      {tab === "workouts" && <WorkoutsTab clientId={id} clientName={displayNameOf(c)} />}
+      {tab === "nutrition" && <NutritionTab clientId={id} clientName={displayNameOf(c)} />}
       {tab === "sessions" && <SessionsTab clientId={id} />}
       {tab === "billing" && <BillingTab clientId={id} />}
       {tab === "profile" && <ProfileTab client={c} meta={meta.data} ob={ob} />}
@@ -123,11 +130,11 @@ function ClientHeader({ client, meta, logs, ob, onOpenProfile }: { client: UserP
           {client.phone && <> · <a href={`tel:${client.phone}`}>{client.phone}</a></>}
         </p>
         {meta?.tags?.length ? <ul className="chips chips-tight">{meta.tags.map((t) => <li key={t} className="chip">{t}</li>)}</ul> : null}
-        {!ob.loading && (!ob.waiver || ob.healthFlag || !ob.complete) && (
+        {!ob.loading && (!ob.waiver || ob.healthFlag || !ob.complete || client.managed) && (
           <ul className="hero-flags">
             {!ob.waiver && <li className="flag-bad">{ob.oldWaiver ? "New waiver not signed" : "Waiver not signed"}</li>}
             {ob.healthFlag && <li className="flag-warn">Health screening: review answers</li>}
-            {!ob.complete && <li>Onboarding {ob.doneCount}/{ob.steps.length}</li>}
+            {client.managed ? <li>{client.invite?.sentAt ? "Invited, no login yet" : "Basic client · no portal login"}</li> : !ob.complete && <li>Onboarding {ob.doneCount}/{ob.steps.length}</li>}
           </ul>
         )}
       </div>
@@ -270,6 +277,7 @@ function ProfileTab({ client, meta, ob }: { client: UserProfile; meta: ClientMet
   ];
   return (
     <div className="grid-2">
+      <PortalAccessCard client={client} />
       <OnboardingCard client={client} ob={ob} />
       <CoachingSettings clientId={client.id} meta={meta} />
       <Card title="Intake questionnaire" actions={i?.completedAt ? <span className="muted small">Completed {fmtDate(i.completedAt, { month: "short", day: "numeric", year: "numeric" })}</span> : <Badge status="requested">Not completed</Badge>}>
@@ -343,14 +351,25 @@ function CoachingSettings({ clientId, meta }: { clientId: string; meta: ClientMe
   );
 }
 
-function WorkoutsTab({ clientId }: { clientId: string }) {
+function WorkoutsTab({ clientId, clientName }: { clientId: string; clientName: string }) {
   const [assignOpen, setAssignOpen] = useState(false);
   const [run] = useAction();
+  const [exportRun, exporting] = useAction();
+  const exportAs = (kind: "print" | "csv") => exportRun(() => exportProgram(kind, assignments.data, clientName));
   const assignments = useLiveQuery<Assignment>(() => query(collection(db, "assignments"), where("clientId", "==", clientId), orderBy("dueDate", "desc"), limit(50)), [clientId]);
   const logs = useLiveQuery<WorkoutLog>(() => query(collection(db, "users", clientId, "workoutLogs"), orderBy("date", "desc"), limit(30)), [clientId]);
   return (
     <>
-      <Card title="Assigned workouts" actions={<Button size="sm" onClick={() => setAssignOpen(true)}>Assign workout</Button>}>
+      <Card
+        title="Assigned workouts"
+        actions={
+          <>
+            {assignments.data.length > 0 && <ExportButtons busy={exporting} onPrint={() => exportAs("print")} onCsv={() => exportAs("csv")} />}
+            <Button size="sm" onClick={() => setAssignOpen(true)}>Assign workout</Button>
+          </>
+        }
+      >
+        {assignments.data.length > 0 && <p className="muted small">Export includes the workouts still to do (or all of them, if everything's done).</p>}
         {assignments.loading ? (
           <Loading />
         ) : assignments.data.length === 0 ? (
@@ -376,7 +395,7 @@ function WorkoutsTab({ clientId }: { clientId: string }) {
   );
 }
 
-function NutritionTab({ clientId }: { clientId: string }) {
+function NutritionTab({ clientId, clientName }: { clientId: string; clientName: string }) {
   const [editing, setEditing] = useState<NutritionPlan | null | undefined>(undefined);
   const plans = useLiveQuery<NutritionPlan>(() => query(collection(db, "nutritionPlans"), where("clientId", "==", clientId), orderBy("updatedAt", "desc")), [clientId]);
   const logs = useLiveQuery<NutritionLog>(() => query(collection(db, "users", clientId, "nutritionLogs"), orderBy("date", "desc"), limit(30)), [clientId]);
@@ -396,7 +415,10 @@ function NutritionTab({ clientId }: { clientId: string }) {
                 <span className="muted small"> · {STYLE_LABEL[p.style ?? "macros"]} · updated {fmtDate(p.updatedAt)}</span>
               </summary>
               <NutritionPlanView plan={p} />
-              <Button size="sm" variant="secondary" onClick={() => setEditing(p)}>Edit plan</Button>
+              <div className="btn-row">
+                <Button size="sm" variant="secondary" onClick={() => setEditing(p)}>Edit plan</Button>
+                <ExportButtons onPrint={() => printNutritionPlan(p, clientName)} onCsv={() => downloadNutritionCsv(p, clientName)} />
+              </div>
             </details>
           ))
         )}
@@ -631,6 +653,7 @@ type Onboarding = ReturnType<typeof useOnboarding>;
 
 function OnboardingCard({ client, ob }: { client: UserProfile; ob: Onboarding }) {
   const [view, setView] = useState<Agreement | null>(null);
+  const [recording, setRecording] = useState(false);
   const waivers = ob.agreements.filter((a) => a.type === "waiver");
   return (
     <Card title="Onboarding & waiver" actions={ob.loading ? null : ob.complete ? <Badge status="active">Complete</Badge> : <Badge status="requested">{ob.doneCount}/{ob.steps.length} done</Badge>}>
@@ -650,13 +673,21 @@ function OnboardingCard({ client, ob }: { client: UserProfile; ob: Onboarding })
             <h3 className="h-sm">Liability waiver</h3>
             {ob.waiver ? (
               <p>
-                Signed by <strong>{ob.waiver.signedName}</strong> on {signedStamp(ob.waiver.agreedAt)} (v{ob.waiver.version}).{" "}
+                {ob.waiver.method === "paper" ? "Signed on paper by " : "Signed by "}
+                <strong>{ob.waiver.signedName}</strong> on {ob.waiver.method === "paper" ? fmtDate(ob.waiver.signedOn, { month: "short", day: "numeric", year: "numeric" }) : signedStamp(ob.waiver.agreedAt)} (v{ob.waiver.version}).{" "}
                 <button type="button" className="link" onClick={() => setView(ob.waiver)}>View / print</button>
               </p>
             ) : (
-              <p className="error-note">
-                {ob.oldWaiver ? `Signed an older version (v${ob.oldWaiver.version}) but not the current one.` : "Not signed."} They can't book sessions until they sign it from their Getting started page.
-              </p>
+              <>
+                <p className="error-note">
+                  {ob.oldWaiver ? `Signed an older version (v${ob.oldWaiver.version}) but not the current one.` : "Not signed."}{" "}
+                  {client.managed ? "Print it for them to sign, then record it here." : "They can't book sessions until they sign it from their Getting started page, or you record a paper copy."}
+                </p>
+                <div className="btn-row">
+                  <Button size="sm" variant="ghost" onClick={() => printBlankWaiver(displayNameOf(client))}>Print waiver to sign</Button>
+                  <Button size="sm" variant="ghost" onClick={() => setRecording(true)}>Record paper waiver</Button>
+                </div>
+              </>
             )}
             {waivers.length > 1 && (
               <p className="muted small">
@@ -673,6 +704,50 @@ function OnboardingCard({ client, ob }: { client: UserProfile; ob: Onboarding })
         </div>
       )}
       <SignedWaiverModal agreement={view} onClose={() => setView(null)} clientName={displayNameOf(client)} />
+      <PaperWaiverModal open={recording} client={client} onClose={() => setRecording(false)} />
     </Card>
+  );
+}
+
+/** Records a waiver the client signed on paper. Keep the paper copy too. */
+function PaperWaiverModal({ open, client, onClose }: { open: boolean; client: UserProfile; onClose: () => void }) {
+  const { uid, profile } = useSignedIn();
+  const [run, busy] = useAction();
+  const [name, setName] = useState(displayNameOf(client));
+  const [date, setDate] = useState(isoDay());
+  const [confirm, setConfirm] = useState(false);
+  async function save() {
+    const ok = await run(async () => {
+      await setDoc(doc(db, "users", client.id, "agreements", `waiver-${WAIVER_VERSION}`), {
+        type: "waiver",
+        version: WAIVER_VERSION,
+        title: WAIVER_TITLE,
+        text: docToText(WAIVER_TITLE, WAIVER),
+        signedName: name.trim(),
+        email: client.email ?? null,
+        method: "paper",
+        signedOn: date,
+        recordedBy: uid,
+        recordedByName: displayNameOf(profile).slice(0, 80),
+        agreedAt: serverTimestamp(),
+      });
+      return true;
+    }, "Paper waiver recorded");
+    if (ok) onClose();
+  }
+  return (
+    <Modal
+      title="Record a paper waiver"
+      open={open}
+      onClose={onClose}
+      footer={<><Button variant="ghost" onClick={onClose}>Cancel</Button><Button busy={busy} disabled={!confirm || name.trim().length < 3 || !date} onClick={save}>Record waiver</Button></>}
+    >
+      <div className="stack">
+        <p className="muted small" style={{ margin: 0 }}>For a client who signed the printed waiver (version {WAIVER_VERSION}). Keep the signed paper copy with your records. This can't be edited afterwards.</p>
+        <TextInput label="Name as signed" value={name} maxLength={120} onChange={(e) => setName(e.target.value)} />
+        <TextInput label="Date signed" type="date" value={date} max={isoDay()} onChange={(e) => setDate(e.target.value)} />
+        <label className="checkbox ob-agree"><input type="checkbox" checked={confirm} onChange={(e) => setConfirm(e.target.checked)} /> I have the signed paper copy of this version of the waiver.</label>
+      </div>
+    </Modal>
   );
 }

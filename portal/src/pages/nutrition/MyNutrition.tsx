@@ -4,7 +4,8 @@ import { db } from "../../firebase";
 import { useSignedIn } from "../../auth";
 import { useLiveQuery } from "../../lib/useFirestore";
 import { fmtDate } from "../../lib/format";
-import { Button, Card, Empty, ErrorNote, Loading, PageHeader } from "../../components/ui";
+import { Button, Card, Empty, ErrorNote, ExportButtons, Loading, PageHeader } from "../../components/ui";
+import { downloadNutritionCsv, printNutritionPlan } from "../../lib/planExports";
 import NutritionPlanView from "../../components/NutritionPlanView";
 import { NutritionLogList } from "../../components/Logs";
 import { NutritionLogModal } from "../log/LogForms";
@@ -23,7 +24,7 @@ export default function MyNutrition() {
 
   return (
     <>
-      <PageHeader title="Nutrition" subtitle="Your plan from your coach, and what you've logged." actions={<>{active.length > 0 && <Button variant="secondary" onClick={() => window.print()}>Print plan</Button>}<Button onClick={() => setLogOpen(true)}>Log meals</Button></>} />
+      <PageHeader title="Nutrition" subtitle="Your plan from your coach, and what you've logged." actions={<Button onClick={() => setLogOpen(true)}>Log meals</Button>} />
       {plans.error && <ErrorNote>{plans.error}</ErrorNote>}
       {plans.loading ? (
         <Loading />
@@ -31,7 +32,7 @@ export default function MyNutrition() {
         <Card><Empty>Your coach hasn't shared a nutrition plan yet. You can still log meals.</Empty></Card>
       ) : (
         active.map((p) => (
-          <Card key={p.id} title={p.title}>
+          <Card key={p.id} title={p.title} actions={<ExportButtons onPrint={() => printNutritionPlan(p)} onCsv={() => downloadNutritionCsv(p)} />}>
             <NutritionPlanView plan={p} />
           </Card>
         ))

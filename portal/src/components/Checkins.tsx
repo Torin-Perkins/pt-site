@@ -86,7 +86,7 @@ export function CheckinCard({ clientId, log, previous, staff, open: openInitiall
             </span>
           )}
           {photos.length > 0 && <span className="chip">{photos.length} photo{photos.length > 1 ? "s" : ""}</span>}
-          {reviewed ? <span className="badge badge-ok">Reviewed</span> : <span className="badge badge-warn">{staff ? "Needs review" : "Awaiting coach"}</span>}
+          {log.enteredBy ? <span className="badge badge-muted">Entered by {staff ? (log.enteredByName?.split(" ")[0] || "coach") : "your coach"}</span> : reviewed ? <span className="badge badge-ok">Reviewed</span> : <span className="badge badge-warn">{staff ? "Needs review" : "Awaiting coach"}</span>}
           <span className="chev" aria-hidden="true" />
         </div>
       </button>
@@ -147,7 +147,8 @@ export function CheckinCard({ clientId, log, previous, staff, open: openInitiall
                 Mark reviewed
               </Button>
             )}
-            {!staff && (
+            {/* Clients delete their own check-ins; coaches delete ones they entered. */}
+            {(staff ? Boolean(log.enteredBy) : !log.enteredBy) && (
               <Button
                 size="sm"
                 variant="ghost"

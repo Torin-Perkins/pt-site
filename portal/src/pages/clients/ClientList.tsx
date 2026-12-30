@@ -7,7 +7,8 @@ import { useLiveDoc, useLiveQuery } from "../../lib/useFirestore";
 import { WAIVER_VERSION } from "../../content/onboarding";
 import { displayNameOf, fmtDate } from "../../lib/format";
 import { checkinSchedule, clientStatus, needsReview, signed, startDateOf, weekNumber, type CheckinState } from "../../lib/checkins";
-import { Avatar, Badge, Empty, ErrorNote, Loading, PageHeader } from "../../components/ui";
+import { Avatar, Badge, Button, Empty, ErrorNote, Loading, PageHeader } from "../../components/ui";
+import { AddClientModal } from "../../components/ClientAccess";
 import { CLIENT_STATUSES, type Agreement, type ClientMeta, type ClientStatus, type MetricsLog, type UserProfile } from "../../types";
 
 type Filter = "all" | "review" | "overdue" | "waiver" | ClientStatus;
@@ -26,6 +27,7 @@ export default function ClientList() {
   const metas = useLiveQuery<ClientMeta>(() => query(collection(db, "clientMeta")), []);
   const [search, setSearch] = useState("");
   const [filter, setFilter] = useState<Filter>("all");
+  const [adding, setAdding] = useState(false);
   // Each row reports its check-in state so the filters can count and hide rows.
   const [rows, setRows] = useState<Record<string, RowState>>({});
   const report = useCallback((id: string, r: RowState) => {
@@ -69,7 +71,8 @@ export default function ClientList() {
 
   return (
     <>
-      <PageHeader title="Clients" subtitle="Your roster at a glance. New sign-ups appear here automatically." />
+      <PageHeader title="Clients" subtitle="Your roster at a glance. New sign-ups appear here automatically." actions={<Button onClick={() => setAdding(true)}>Add client</Button>} />
+      <AddClientModal open={adding} onClose={() => setAdding(false)} />
       <div className="filters filters-wrap">
         <input type="search" placeholder="Search by name, email or tag" value={search} onChange={(e) => setSearch(e.target.value)} aria-label="Search clients" />
         <div className="chip-tabs" role="tablist" aria-label="Filter clients">
@@ -88,7 +91,7 @@ export default function ClientList() {
       {clients.loading ? (
         <Loading />
       ) : clients.data.length === 0 ? (
-        <Empty>No clients yet. Share the sign-up link: /portal/signup</Empty>
+        <Empty>No clients yet. Add one with "Add client", or share the sign-up link: /portal/signup</Empty>
       ) : (
         <>
           {shown.length === 0 && <Empty>No clients match.</Empty>}
@@ -131,7 +134,7 @@ function ClientRow({ client, meta, hidden, onState }: { client: UserProfile; met
           <div className="roster-name">
             {displayNameOf(client)} <Badge status={STATUS_TONE[status]}>{CLIENT_STATUSES.find((x) => x.id === status)?.label}</Badge>
           </div>
-          <div className="muted small">{[meta?.program, week ? `Week ${week}` : null, ...(meta?.tags ?? [])].filter(Boolean).join(" · ") || client.email}</div>
+          <div className="muted small">{[meta?.program, week ? `Week ${week}` : null, ...(meta?.tags ?? [])].filter(Boolean).join(" · ") || client.email || client.phone || "Basic client"}</div>
         </div>
         <div className="roster-col">
           <span className="roster-label">Last check-in</span>
@@ -149,6 +152,7 @@ function ClientRow({ client, meta, hidden, onState }: { client: UserProfile; met
           {!review && status === "active" && schedule.state === "overdue" && <span className="badge badge-bad">Overdue</span>}
           {!review && schedule.state === "due" && <span className="badge badge-muted">Due today</span>}
           {!waiver.loading && !hasWaiver && status !== "archived" && <span className="badge badge-bad">No waiver</span>}
+          {client.managed && status !== "archived" && <span className="badge badge-muted">{client.invite?.sentAt ? "Invited" : "No login"}</span>}
         </div>
       </Link>
     </li>

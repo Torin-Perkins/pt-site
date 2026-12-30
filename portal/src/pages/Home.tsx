@@ -6,7 +6,8 @@ import { db } from "../firebase";
 import { useSignedIn } from "../auth";
 import { useLiveDoc, useLiveQuery } from "../lib/useFirestore";
 import { displayNameOf, fmtDate, money } from "../lib/format";
-import { Card, Empty, Loading, PageHeader } from "../components/ui";
+import { Card, Empty, ExportButtons, Loading, PageHeader, useAction } from "../components/ui";
+import { exportProgram } from "../lib/planExports";
 import { useClients, useCredits, useRecentCheckins } from "../lib/data";
 import { SessionList } from "../components/Sessions";
 import { WEEKDAY_LABEL, checkinSchedule, needsReview } from "../lib/checkins";
@@ -58,6 +59,7 @@ function ClientHome() {
 
   const upcoming = sessions.data.filter((s) => s.status === "confirmed" || s.status === "requested");
   const todo = assignments.data.filter((a) => !a.completedAt);
+  const [exportRun, exporting] = useAction();
   const plan = plans.data.find((p) => p.active);
   const open = invoices.data.filter((i) => i.status === "open");
 
@@ -129,7 +131,15 @@ function ClientHome() {
         >
           {sessions.loading ? <Loading /> : <SessionList sessions={upcoming} viewer="client" showTrainer empty="Nothing booked yet." />}
         </Card>
-        <Card title="Your workouts" actions={<Link className="link" to="/workouts">Library</Link>}>
+        <Card
+          title="Your workouts"
+          actions={
+            <>
+              {todo.length > 0 && <ExportButtons busy={exporting} onPrint={() => exportRun(() => exportProgram("print", todo))} onCsv={() => exportRun(() => exportProgram("csv", todo))} />}
+              <Link className="link" to="/workouts">Library</Link>
+            </>
+          }
+        >
           {assignments.loading ? (
             <Loading />
           ) : todo.length === 0 ? (

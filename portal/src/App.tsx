@@ -5,7 +5,7 @@ import { isConfigured } from "./firebase";
 import { isStaffRole, type Role } from "./types";
 import Layout from "./components/Layout";
 import { Loading } from "./components/ui";
-import { SignIn, SignUp, ResetPassword } from "./pages/AuthPages";
+import { SignIn, SignUp, ResetPassword, AcceptInvite } from "./pages/AuthPages";
 import Home from "./pages/Home";
 import WorkoutList from "./pages/workouts/WorkoutList";
 import WorkoutDetail from "./pages/workouts/WorkoutDetail";
@@ -73,6 +73,7 @@ export default function App() {
       <Route path="/signin" element={<SignIn />} />
       <Route path="/signup" element={<SignUp />} />
       <Route path="/reset" element={<ResetPassword />} />
+      <Route path="/invite/:token" element={<AcceptInvite />} />
       <Route
         element={
           <Protected>
@@ -95,6 +96,7 @@ export default function App() {
         <Route path="schedule/availability" element={<Protected roles={STAFF}><AvailabilityEditor /></Protected>} />
         <Route path="clients" element={<Protected roles={STAFF}><ClientList /></Protected>} />
         <Route path="clients/:id" element={<Protected roles={STAFF}><ClientDetail /></Protected>} />
+        <Route path="clients/:clientId/checkin" element={<Protected roles={STAFF}><CheckinForm /></Protected>} />
         <Route path="clients/:clientId/log" element={<Protected roles={STAFF}><LiveWorkoutLog /></Protected>} />
         <Route path="clients/:clientId/log/:logId" element={<Protected roles={STAFF}><LiveWorkoutLog /></Protected>} />
         <Route path="billing" element={<ByRole client={<ClientBilling />} staff={<StaffBilling />} />} />

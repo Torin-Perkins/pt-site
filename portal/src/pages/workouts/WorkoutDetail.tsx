@@ -4,7 +4,8 @@ import { deleteDoc, doc } from "firebase/firestore";
 import { db } from "../../firebase";
 import { useSignedIn } from "../../auth";
 import { useLiveDoc } from "../../lib/useFirestore";
-import { Badge, Button, Card, Empty, ErrorNote, Loading, Modal, PageHeader, useAction } from "../../components/ui";
+import { Badge, Button, Card, Empty, ErrorNote, ExportButtons, Loading, Modal, PageHeader, useAction } from "../../components/ui";
+import { downloadWorkoutsCsv, printWorkouts } from "../../lib/planExports";
 import AssignWorkoutModal from "./AssignWorkoutModal";
 import { isStaffRole, type Assignment, type Workout } from "../../types";
 import { fmtDate } from "../../lib/format";
@@ -27,6 +28,7 @@ export default function WorkoutDetail() {
   if (!w.data) return <Empty>This workout isn't available.</Empty>;
   const workout = w.data;
 
+  const exportItem = { workout, dueDate: assignment.data?.dueDate, note: assignment.data?.notes };
   const logLink = `/log/workout?workout=${workout.id}${assignmentId ? `&assignment=${assignmentId}` : ""}`;
 
   return (
@@ -39,11 +41,15 @@ export default function WorkoutDetail() {
           staff ? (
             <>
               {!workout.published && <Badge status="draft">draft</Badge>}
+              <ExportButtons onPrint={() => printWorkouts([exportItem])} onCsv={() => downloadWorkoutsCsv([exportItem], workout.title)} />
               <Button variant="secondary" onClick={() => setAssignOpen(true)}>Assign to client</Button>
               <Link className="btn btn-primary" to={`/workouts/${workout.id}/edit`}>Edit</Link>
             </>
           ) : (
-            <Link className="btn btn-primary" to={logLink}>Log this workout</Link>
+            <>
+              <ExportButtons onPrint={() => printWorkouts([exportItem])} onCsv={() => downloadWorkoutsCsv([exportItem], workout.title)} />
+              <Link className="btn btn-primary" to={logLink}>Log this workout</Link>
+            </>
           )
         }
       />
