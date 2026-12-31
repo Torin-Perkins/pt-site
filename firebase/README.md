@@ -59,6 +59,7 @@ everyone. If that changes, scope reads in `firestore.rules` to a
 | `creditLedger/{id}` | functions | every change to a client's session credits (payment, booking, refund, manual adjustment) |
 | `invoices/{id}`, `subscriptions/{id}`, `purchases/{id}` | functions / Stripe webhook | read-only mirrors of Stripe |
 | `billingPlans/{id}` | admin | `{ name, description, priceDisplay, stripeProductId, mode: "payment" \| "subscription", sessionCredits, active }` — checkout charges the product's current default price; older plans may have a fixed `stripePriceId` instead |
+| `settings/app` | admin (Billing page switch) | `billingEnabled`: off (or missing) means nothing can be charged, clients don't see Billing or credits, and session requests don't use credits |
 | `invites/{sha256 of token}` | createClient / inviteClient | uid, email, expiresAt (14 days), usedAt. Only the hash is stored; not readable from the app |
 | `mailLog/{sessionId}_{kind}` | email trigger | record of each session email (who, subject, sent/failed); not readable from the app |
 

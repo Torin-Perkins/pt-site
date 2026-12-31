@@ -201,6 +201,19 @@ service cloud.firestore {
       allow read, write: if isStaff();
     }
 
+    // ---------------------------------------------------------- settings
+    // App-wide switches. settings/app: { billingEnabled, updatedAt, updatedBy }.
+    // Everyone signed in reads them; only admins change them.
+    match /settings/{id} {
+      allow read: if request.auth != null;
+      allow create, update: if isAdmin() && id == 'app'
+        && incoming().keys().hasOnly(['billingEnabled', 'updatedAt', 'updatedBy'])
+        && incoming().billingEnabled is bool
+        && incoming().updatedBy == request.auth.uid
+        && incoming().updatedAt == request.time;
+      allow delete: if false;
+    }
+
     // ---------------------------------------------------------- trainers
     // Public coach directory (managed by setUserRole). Trainers edit their bio.
     match /trainers/{uid} {

@@ -1,3 +1,4 @@
+import { assertBillingEnabled } from "./lib/settings.js";
 import { onCall, onRequest, HttpsError, type CallableRequest } from "firebase-functions/v2/https";
 import { logger } from "firebase-functions";
 import { FieldValue, Timestamp } from "firebase-admin/firestore";
@@ -142,6 +143,7 @@ const InvoiceInput = z.object({
 export const createInvoice = billingCallable(async (request) => {
   const c = requireRole(request, "trainer", "admin");
   const input = parse(InvoiceInput, request.data);
+  await assertBillingEnabled();
 
   if (input.sessionId) {
     const s = await db.collection(COL.sessions).doc(input.sessionId).get();
@@ -218,6 +220,7 @@ const CheckoutInput = z.object({ planId: z.string().min(1) });
 export const createCheckoutSession = billingCallable(async (request) => {
   const c = requireRole(request, "client");
   const { planId } = parse(CheckoutInput, request.data);
+  await assertBillingEnabled();
   const plan = await db.collection(COL.billingPlans).doc(planId).get();
   if (!plan.exists || plan.get("active") !== true) throw new HttpsError("not-found", "That plan isn't available.");
 
@@ -269,6 +272,7 @@ const AssignInput = z.object({ clientId: z.string().min(1), planId: z.string().m
 export const assignMembership = onCall({ region: REGION, secrets: [STRIPE_SECRET_KEY, RESEND_API_KEY] }, async (request) => {
   const c = requireRole(request, "trainer", "admin");
   const input = parse(AssignInput, request.data);
+  await assertBillingEnabled();
   let result;
   try {
     result = await assignMembershipCore(stripe(), { ...input, by: c.uid });
@@ -358,6 +362,7 @@ export const lookupStripeProduct = billingCallable(async (request) => {
 /** Client: open Stripe's portal to update cards, see receipts, manage membership. */
 export const createBillingPortalSession = billingCallable(async (request) => {
   const c = requireRole(request, "client");
+  await assertBillingEnabled();
   const customer = await ensureCustomer(c.uid);
   const portal = await stripe().billingPortal.sessions.create({
     customer,

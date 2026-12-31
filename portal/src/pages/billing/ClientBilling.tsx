@@ -8,6 +8,7 @@ import { planCreditsLabel, useCredits } from "../../lib/data";
 import { fmtDate } from "../../lib/format";
 import { Badge, Button, Card, Empty, ErrorNote, Loading, PageHeader, useAction, useToast } from "../../components/ui";
 import { InvoiceTable } from "../../components/Invoices";
+import { useAppSettings } from "../../lib/settings";
 import { CURRENT_SUB_STATUSES, type BillingPlan, type Invoice, type MembershipAssignment, type Subscription } from "../../types";
 
 export function CreditsStat({ credits }: { credits: number }) {
@@ -20,6 +21,20 @@ export function CreditsStat({ credits }: { credits: number }) {
 }
 
 export default function ClientBilling() {
+  const settings = useAppSettings();
+  if (settings.loading) return <Loading />;
+  if (!settings.billing) {
+    return (
+      <>
+        <PageHeader title="Billing" />
+        <Card><Empty>Online payments aren't open yet. Your coach will let you know when they are. You can still request sessions from the Schedule page.</Empty></Card>
+      </>
+    );
+  }
+  return <ClientBillingOn />;
+}
+
+function ClientBillingOn() {
   const { uid } = useSignedIn();
   const [params, setParams] = useSearchParams();
   const toast = useToast();

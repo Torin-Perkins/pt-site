@@ -3,6 +3,7 @@ import { NavLink, Outlet, useLocation } from "react-router";
 import { useSignedIn } from "../auth";
 import { usingEmulators } from "../firebase";
 import { displayNameOf } from "../lib/format";
+import { useAppSettings } from "../lib/settings";
 import { useOnboarding } from "../lib/onboarding";
 import { Avatar, Badge } from "./ui";
 import type { Role } from "../types";
@@ -37,7 +38,10 @@ export default function Layout() {
   const name = displayNameOf(profile ?? { email: user.email });
   // New clients see "Get started" at the top until onboarding is done.
   const ob = useOnboarding(role === "client" ? user.uid : null, profile);
-  const nav = role === "client" && !ob.loading && !ob.complete ? [{ to: "/onboarding", label: "Get started", roles: ["client" as Role] }, ...NAV] : NAV;
+  // While billing is off, clients don't see the Billing page.
+  const { billing } = useAppSettings();
+  const base = role === "client" && !billing ? NAV.filter((n) => n.to !== "/billing") : NAV;
+  const nav = role === "client" && !ob.loading && !ob.complete ? [{ to: "/onboarding", label: "Get started", roles: ["client" as Role] }, ...base] : base;
   return (
     <div className={`shell ${open ? "nav-open" : ""}`}>
       <a className="skip-link" href="#main">Skip to content</a>

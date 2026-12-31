@@ -448,3 +448,17 @@ describe("check-ins entered by a coach", () => {
     await assertSucceeds(setDoc(doc(client(), "users/client1/metrics/real"), (({ enteredBy, enteredByName, ...rest }) => rest)(entry())));
   });
 });
+
+describe("app settings", () => {
+  const on = (by: string, extra = {}) => ({ billingEnabled: true, updatedBy: by, updatedAt: serverTimestamp(), ...extra });
+  it("everyone signed in reads them; only admins turn billing on or off", async () => {
+    await assertFails(setDoc(doc(trainer(), "settings/app"), on("trainer1")));
+    await assertFails(setDoc(doc(client(), "settings/app"), on("client1")));
+    await assertFails(setDoc(doc(admin(), "settings/app"), on("someone-else")));
+    await assertFails(setDoc(doc(admin(), "settings/app"), on("admin1", { billingEnabled: "yes" })));
+    await assertFails(setDoc(doc(admin(), "settings/other"), on("admin1")));
+    await assertSucceeds(setDoc(doc(admin(), "settings/app"), on("admin1")));
+    await assertSucceeds(getDoc(doc(client(), "settings/app")));
+    await assertFails(deleteDoc(doc(admin(), "settings/app")));
+  });
+});

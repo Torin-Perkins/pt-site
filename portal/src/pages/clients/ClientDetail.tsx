@@ -32,6 +32,8 @@ import NutritionPlanModal, { STYLE_LABEL } from "./NutritionPlanModal";
 import { useOnboarding } from "../../lib/onboarding";
 import { HealthAnswers, SignedWaiverModal, printBlankWaiver, signedStamp } from "../../components/Documents";
 import { PortalAccessCard } from "../../components/ClientAccess";
+import { BillingSwitch } from "../../components/BillingSwitch";
+import { useAppSettings } from "../../lib/settings";
 import { downloadNutritionCsv, exportProgram, printNutritionPlan } from "../../lib/planExports";
 import { WAIVER, WAIVER_TITLE, WAIVER_VERSION, docToText } from "../../content/onboarding";
 import { BookModal } from "../schedule/TrainerSchedule";
@@ -53,6 +55,7 @@ export default function ClientDetail() {
   const since = useMemo(() => isoDay(addDays(new Date(), -30)), []);
   const recentWorkouts = useLiveQuery<WorkoutLog>(() => query(collection(db, "users", id, "workoutLogs"), where("date", ">=", since), orderBy("date", "desc")), [id, since]);
   const ob = useOnboarding(id, client.data);
+  const { billing } = useAppSettings();
 
   if (client.loading) return <Loading />;
   if (client.error) return <ErrorNote>{client.error}</ErrorNote>;
@@ -76,7 +79,7 @@ export default function ClientDetail() {
           { id: "workouts", label: "Workouts" },
           { id: "nutrition", label: "Nutrition" },
           { id: "sessions", label: "Sessions" },
-          { id: "billing", label: "Billing" },
+          ...(billing ? [{ id: "billing" as Tab, label: "Billing" }] : []),
           { id: "profile", label: "Profile" },
         ]}
       />
@@ -91,7 +94,7 @@ export default function ClientDetail() {
       {tab === "workouts" && <WorkoutsTab clientId={id} clientName={displayNameOf(c)} />}
       {tab === "nutrition" && <NutritionTab clientId={id} clientName={displayNameOf(c)} />}
       {tab === "sessions" && <SessionsTab clientId={id} />}
-      {tab === "billing" && <BillingTab clientId={id} />}
+      {tab === "billing" && (billing ? <BillingTab clientId={id} /> : <BillingSwitch on={false} />)}
       {tab === "profile" && <ProfileTab client={c} meta={meta.data} ob={ob} />}
     </>
   );

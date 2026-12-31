@@ -4,6 +4,7 @@ import { collection, limit, orderBy, query, Timestamp, where } from "firebase/fi
 import { call, db } from "../../firebase";
 import { useSignedIn } from "../../auth";
 import { useClients, useCredits, useTrainers } from "../../lib/data";
+import { useAppSettings } from "../../lib/settings";
 import { useLiveDoc, useLiveQuery } from "../../lib/useFirestore";
 import { displayNameOf, fmtDateTime } from "../../lib/format";
 import { Button, Card, ErrorNote, Loading, Modal, PageHeader, Select, Tabs, TextArea, useAction } from "../../components/ui";
@@ -96,6 +97,7 @@ function BookModal({ open, onClose, trainerId, clientId }: { open: boolean; onCl
   const clients = useClients();
   const [client, setClient] = useState(clientId ?? "");
   const { credits } = useCredits(client || null);
+  const { billing } = useAppSettings();
   const [slot, setSlot] = useState<string | null>(null);
   const [note, setNote] = useState("");
   const [run, busy] = useAction();
@@ -134,7 +136,7 @@ function BookModal({ open, onClose, trainerId, clientId }: { open: boolean; onCl
             {clients.data.map((c) => <option key={c.id} value={c.id}>{displayNameOf(c)}</option>)}
           </Select>
         )}
-        {client && (
+        {client && billing && (
           <p className={credits > 0 ? "muted small" : "error-note"}>
             {credits > 0
               ? `Uses 1 of ${credits} session credit${credits === 1 ? "" : "s"}.`

@@ -8,11 +8,27 @@ import { displayNameOf, money } from "../../lib/format";
 import { Badge, Button, Card, Checkbox, Empty, ErrorNote, Loading, Modal, PageHeader, Select, Tabs, TextArea, TextInput, useAction } from "../../components/ui";
 import { InvoiceTable } from "../../components/Invoices";
 import InvoiceModal from "../../components/InvoiceModal";
+import { BillingSwitch } from "../../components/BillingSwitch";
+import { useAppSettings } from "../../lib/settings";
 import type { BillingPlan, Invoice } from "../../types";
 
 type Tab = "invoices" | "plans";
 
 export default function StaffBilling() {
+  const settings = useAppSettings();
+  if (settings.loading) return <Loading />;
+  if (!settings.billing) {
+    return (
+      <>
+        <PageHeader title="Billing" subtitle="Packages, memberships and invoices, collected by Stripe." />
+        <BillingSwitch on={false} />
+      </>
+    );
+  }
+  return <StaffBillingOn />;
+}
+
+function StaffBillingOn() {
   const { role } = useSignedIn();
   const [tab, setTab] = useState<Tab>("invoices");
   const [status, setStatus] = useState("");
@@ -29,6 +45,7 @@ export default function StaffBilling() {
   return (
     <>
       <PageHeader title="Billing" subtitle="Invoices are sent and collected by Stripe." actions={<Button onClick={() => setInvoiceOpen(true)}>New invoice</Button>} />
+      {role === "admin" && <BillingSwitch on />}
       <dl className="stats stats-cards">
         <div className="stat"><dt>Outstanding</dt><dd>{money(outstanding)}</dd></div>
         <div className="stat"><dt>Paid, last 30 days</dt><dd>{money(paid30)}</dd></div>

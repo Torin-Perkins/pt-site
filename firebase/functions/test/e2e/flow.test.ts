@@ -72,13 +72,13 @@ async function expectError(p: Promise<unknown>, code: string) {
 }
 
 /** Next Monday 10:00 America/Los_Angeles, as an ISO string, plus n hours. */
-function nextMondayPacific(hoursAfter10 = 0): string {
+function nextMondayPacific(hoursAfter10 = 0, weekday = "Mon"): string {
   const now = new Date();
   for (let d = 2; d < 10; d++) {
     const day = new Date(now.getTime() + d * 86_400_000);
     const ymd = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Los_Angeles" }).format(day);
     const wd = new Intl.DateTimeFormat("en-US", { timeZone: "America/Los_Angeles", weekday: "short" }).format(day);
-    if (wd === "Mon") {
+    if (wd === weekday) {
       // Find the UTC instant that is 10:00 local on that date (offset -7 or -8).
       for (const off of [7, 8]) {
         const cand = new Date(`${ymd}T${String(10 + off + hoursAfter10).padStart(2, "0")}:00:00Z`);
@@ -111,6 +111,8 @@ beforeAll(async () => {
   await adminAuth().setCustomUserClaims(adminA.uid, { role: "admin" });
   await adminDb().doc(`users/${adminA.uid}`).set({ role: "admin" }, { merge: true });
   await waitForRole(adminA, "admin");
+  // Most tests run with billing on (it's off until an admin turns it on).
+  await adminDb().doc("settings/app").set({ billingEnabled: true });
 }, 60_000);
 
 afterAll(async () => {
@@ -298,5 +300,31 @@ describe("billing guards", () => {
   });
   it("checkout only accepts active catalog plans", async () => {
     await expectError(clientA.call("createCheckoutSession", { planId: "nope" }), "not-found");
+  });
+});
+
+describe("billing switched off", () => {
+  it("nothing can be charged, and requests don't need credits", async () => {
+    await adminDb().doc("settings/app").set({ billingEnabled: false });
+    await expectError(clientA.call("createCheckoutSession", { planId: "nope" }), "failed-precondition");
+    await expectError(clientA.call("createBillingPortalSession", {}), "failed-precondition");
+    await expectError(
+      trainerA.call("createInvoice", { clientId: clientA.uid, items: [{ description: "Session", unitAmount: 100 }] }),
+      "failed-precondition",
+    );
+    await expectError(trainerA.call("assignMembership", { clientId: clientA.uid, planId: "nope" }), "failed-precondition");
+
+    await adminDb().doc(`billing/${clientB.uid}`).set({ sessionCredits: 0 }, { merge: true });
+    await trainerA.call("setAvailability", {
+      timezone: "America/Los_Angeles",
+      weekly: { mon: [{ start: "09:00", end: "12:00" }], wed: [{ start: "09:00", end: "12:00" }] },
+      minNoticeHours: 1,
+    });
+    const res = await clientB.call<{ sessionId: string }>("requestSession", { trainerId: trainerA.uid, start: nextMondayPacific(0, "Wed") });
+    const s = await getDoc(doc(clientB.db, `sessions/${res.sessionId}`));
+    expect(s.get("status")).toBe("requested");
+    expect(s.get("creditUsed")).toBe(false);
+    expect(await credits(clientB)).toBe(0);
+    await adminDb().doc("settings/app").set({ billingEnabled: true });
   });
 });

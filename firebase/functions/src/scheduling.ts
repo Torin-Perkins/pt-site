@@ -19,6 +19,7 @@ import {
 } from "./lib/schedule.js";
 import { REGION, WAIVER_VERSION } from "./config.js";
 import { readCredits, writeCreditChange } from "./credits.js";
+import { billingEnabled } from "./lib/settings.js";
 
 /** A client may have at most this many requests waiting on a trainer. */
 const MAX_PENDING_REQUESTS = 5;
@@ -224,6 +225,8 @@ export const requestSession = onCall({ region: REGION }, async (request) => {
   const ref = db.collection(COL.sessions).doc();
   const id = slotId(trainerId, start);
   const end = new Date(start.getTime() + SESSION_MS);
+  // With billing off, sessions don't use credits (the coach still confirms each request).
+  const billing = await billingEnabled();
   await db.runTransaction(async (tx) => {
     const availability = await loadAvailability(trainerId, tx);
     const busy = await trainerBusy(tx, trainerId, start, end);
@@ -234,7 +237,7 @@ export const requestSession = onCall({ region: REGION }, async (request) => {
     const credits = await readCredits(tx, c.uid);
 
     assertSlotFits(start, availability, true);
-    if (credits.balance < 1) {
+    if (billing && credits.balance < 1) {
       throw new HttpsError(
         "failed-precondition",
         "You don't have any session credits left. Buy a package or membership on the Billing page to book.",
@@ -257,10 +260,10 @@ export const requestSession = onCall({ region: REGION }, async (request) => {
       slotId: id,
       clientNote: clientNote ?? null,
       createdBy: c.uid,
-      creditUsed: true,
+      creditUsed: billing,
     };
     tx.create(ref, { ...doc, createdAt: FieldValue.serverTimestamp(), updatedAt: FieldValue.serverTimestamp() });
-    writeCreditChange(tx, credits, c.uid, -1, { reason: "session_booked", sessionId: ref.id, by: c.uid });
+    if (billing) writeCreditChange(tx, credits, c.uid, -1, { reason: "session_booked", sessionId: ref.id, by: c.uid });
   });
   return { sessionId: ref.id, status: "requested" };
 });
@@ -293,6 +296,7 @@ export const bookSession = onCall({ region: REGION }, async (request) => {
 
   const ref = db.collection(COL.sessions).doc();
   const id = slotId(trainerId, start);
+  const billing = await billingEnabled();
   const creditUsed = await db.runTransaction(async (tx) => {
     const availability = await loadAvailability(trainerId, tx);
     const busy = await trainerBusy(tx, trainerId, start, new Date(start.getTime() + SESSION_MS));
@@ -317,7 +321,7 @@ export const bookSession = onCall({ region: REGION }, async (request) => {
       slotIds,
       trainerNote: trainerNote ?? null,
       createdBy: c.uid,
-      creditUsed: useCredit && credits.balance >= 1,
+      creditUsed: billing && useCredit && credits.balance >= 1,
     };
     tx.create(ref, {
       ...doc,

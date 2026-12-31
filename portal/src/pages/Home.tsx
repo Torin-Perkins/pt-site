@@ -8,6 +8,7 @@ import { useLiveDoc, useLiveQuery } from "../lib/useFirestore";
 import { displayNameOf, fmtDate, money } from "../lib/format";
 import { Card, Empty, ExportButtons, Loading, PageHeader, useAction } from "../components/ui";
 import { exportProgram } from "../lib/planExports";
+import { useAppSettings } from "../lib/settings";
 import { useClients, useCredits, useRecentCheckins } from "../lib/data";
 import { SessionList } from "../components/Sessions";
 import { WEEKDAY_LABEL, checkinSchedule, needsReview } from "../lib/checkins";
@@ -31,6 +32,7 @@ function ClientHome() {
   const { uid, profile, user } = useSignedIn();
   const name = firstName(displayNameOf(profile ?? { email: user.email }));
   const { credits } = useCredits(uid);
+  const { billing } = useAppSettings();
   const offer = useLiveDoc<MembershipAssignment>(`membershipAssignments/${uid}`);
   const ob = useOnboarding(uid, profile);
   // Fixed at mount so the query isn't rebuilt every render.
@@ -66,7 +68,7 @@ function ClientHome() {
   return (
     <>
       <PageHeader title={`${greeting()}${name ? `, ${name}` : ""}`} subtitle="Here's what's coming up." />
-      {offer.data?.status === "pending" && (
+      {billing && offer.data?.status === "pending" && (
         <div className="banner">
           Your coach set you up with the <strong>{offer.data.planName}</strong> membership. <Link to="/billing">Add your card to start</Link>
         </div>
@@ -86,7 +88,7 @@ function ClientHome() {
           <Link className="btn btn-primary" to="/onboarding">{ob.doneCount === 0 ? "Start" : "Continue"}</Link>
         </section>
       )}
-      {open.length > 0 && (
+      {billing && open.length > 0 && (
         <div className="banner">
           You have {open.length} open invoice{open.length > 1 ? "s" : ""} ({money(open.reduce((n, i) => n + i.amountRemaining, 0), open[0].currency)}).{" "}
           <Link to="/billing">View & pay</Link>
@@ -122,9 +124,11 @@ function ClientHome() {
           title="Upcoming sessions"
           actions={
             <>
-              <Link to="/billing" className="credits-pill" title="Session credits">
-                <strong>{credits}</strong> credit{credits === 1 ? "" : "s"}
-              </Link>
+              {billing && (
+                <Link to="/billing" className="credits-pill" title="Session credits">
+                  <strong>{credits}</strong> credit{credits === 1 ? "" : "s"}
+                </Link>
+              )}
               <Link className="btn btn-secondary btn-sm" to="/schedule">Book a session</Link>
             </>
           }

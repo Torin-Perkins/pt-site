@@ -4,6 +4,7 @@ import { collection, orderBy, query, where, limit, Timestamp } from "firebase/fi
 import { call, db } from "../../firebase";
 import { useSignedIn } from "../../auth";
 import { useCredits, useTrainers } from "../../lib/data";
+import { useAppSettings } from "../../lib/settings";
 import { useLiveQuery, useLiveDoc } from "../../lib/useFirestore";
 import { fmtDateTime } from "../../lib/format";
 import { Button, Card, Empty, Loading, PageHeader, Select, TextArea, useAction } from "../../components/ui";
@@ -16,6 +17,8 @@ export default function ClientSchedule() {
   const { uid, profile } = useSignedIn();
   const trainers = useTrainers();
   const { credits, loading: creditsLoading } = useCredits(uid);
+  const settings = useAppSettings();
+  const billing = settings.billing;
   const [trainerId, setTrainerId] = useState("");
   const [slot, setSlot] = useState<string | null>(null);
   const [note, setNote] = useState("");
@@ -56,20 +59,22 @@ export default function ClientSchedule() {
         title="Schedule"
         subtitle="Request a 1-hour session. Your coach confirms each request."
         actions={
-          <span className="credits-pill">
-            <strong>{credits}</strong> session credit{credits === 1 ? "" : "s"} left
-          </span>
+          billing ? (
+            <span className="credits-pill">
+              <strong>{credits}</strong> session credit{credits === 1 ? "" : "s"} left
+            </span>
+          ) : null
         }
       />
       <Card title="Request a session">
-        {trainers.loading || creditsLoading || ob.loading ? (
+        {trainers.loading || creditsLoading || ob.loading || settings.loading ? (
           <Loading />
         ) : !ob.waiver ? (
           <div className="stack">
             <Empty>Please sign the liability waiver before your first session. It's part of getting started and takes a few minutes.</Empty>
             <div><Link className="btn btn-primary" to="/onboarding">Finish getting started</Link></div>
           </div>
-        ) : credits < 1 ? (
+        ) : billing && credits < 1 ? (
           <div className="stack">
             <Empty>You don't have any session credits left. Each session uses one credit.</Empty>
             <div><Link className="btn btn-primary" to="/billing">Get session credits</Link></div>
@@ -99,7 +104,7 @@ export default function ClientSchedule() {
             ) : null}
             {slot && (
               <div className="request-box">
-                <p><strong>{fmtDateTime(slot)}</strong> · 1 hour · uses 1 of your {credits} credit{credits === 1 ? "" : "s"}</p>
+                <p><strong>{fmtDateTime(slot)}</strong> · 1 hour{billing ? ` · uses 1 of your ${credits} credit${credits === 1 ? "" : "s"}` : ""}</p>
                 <TextArea label="Anything your coach should know? (optional)" value={note} onChange={(e) => setNote(e.target.value)} maxLength={1000} />
                 <div className="row">
                   <Button busy={busy} onClick={request}>Request this time</Button>
